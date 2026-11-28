@@ -1,5 +1,6 @@
-# Kyle's Windows build: upstream release + every feature/* branch merged into kyle-build.
-# Not part of upstream; lives only on the kyle-build branch.
+# Kyle's Windows build: the latest upstream release + every feat/* branch, as kyle-sync rebuilds
+# kyle-build (.github/kyle/sync.sh). Not part of upstream; lives only on the kyle-build branch.
+# A failure opens (or updates) an issue labeled kyle-sync.
 name: Kyle build
 
 on:
@@ -9,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -70,3 +72,13 @@ jobs:
           gh release create kyle-build dist/*.zip --prerelease --target "$GITHUB_SHA" \
             --title "Kyle build (${{ steps.pkg.outputs.base }} + features)" \
             --notes "Built from kyle-build @ ${GITHUB_SHA::8}: upstream ${{ steps.pkg.outputs.base }} plus Kyle's feature branches. Unsigned."
+      - name: Report a failed build as an issue
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f="$RUNNER_TEMP/failures.tsv"
+          printf 'kyle-build: build or tests failed\tKyle build failed on kyle-build @ %s (base %s). The run log names the failing step (Format, Build, Test or Package).\n' \
+            "${GITHUB_SHA::8}" "$(git describe --tags --abbrev=0 2> /dev/null)" > "$f"
+          bash .github/kyle/report.sh "$f"
