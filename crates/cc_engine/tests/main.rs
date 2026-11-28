@@ -48,6 +48,7 @@ mod level_heads;
 mod level_heights;
 mod level_rename;
 mod lightning_cabling;
+mod live;
 mod macro_editor;
 mod macros;
 mod material_libraries;

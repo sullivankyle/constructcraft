@@ -16,6 +16,10 @@ points [x, y]. Levels, types, views and materials accept an id or a name; elemen
 elements_list). element_get/type_get/view_get show the params that element_set/type_set/view_set change. \
 Every edit is one undo step (undo, redo).";
 
+const LIVE_INSTRUCTIONS: &str = "LIVE MODE: every tool runs in the project open in the ConstructCraft \
+window, which updates at once; each call is one undo step there (Ctrl+Z). Do not call project_new or \
+project_open: commands that work with files are refused; the user saves from the app.";
+
 /// Longest message line read, in bytes; a longer one is skipped and answered
 /// with a parse error.
 pub const MAX_LINE: usize = 64 * 1024 * 1024;
@@ -73,11 +77,26 @@ fn read_line(input: &mut impl BufRead, max: usize) -> std::io::Result<Option<Lin
 
 /// Serve until standard input closes.
 pub fn serve(session: Session, input: impl BufRead, output: impl Write) -> std::io::Result<()> {
-    serve_with(session, input, output, MAX_LINE)
+    serve_with(session, Backend::Local, input, output, MAX_LINE)
+}
+
+/// Serve with every tool call run in the project open in the ConstructCraft window (its live
+/// link, `cc_engine::live`), while the catalog comes from `session`.
+pub fn serve_live(session: Session, input: impl BufRead, output: impl Write) -> std::io::Result<()> {
+    serve_with(session, Backend::Live(None), input, output, MAX_LINE)
+}
+
+/// Where tool calls run.
+pub enum Backend {
+    /// In this process's session.
+    Local,
+    /// In the app's open project; connected on the first call and again after a failure.
+    Live(Option<cc_engine::live::Client>),
 }
 
 fn serve_with(
     mut session: Session,
+    mut backend: Backend,
     mut input: impl BufRead,
     mut output: impl Write,
     max: usize,
@@ -104,8 +123,10 @@ fn serve_with(
             continue;
         }
         let replies = match serde_json::from_str::<Value>(&line) {
-            Ok(Value::Array(batch)) => batch.into_iter().filter_map(|m| handle(&mut session, m)).collect(),
-            Ok(message) => handle(&mut session, message).into_iter().collect(),
+            Ok(Value::Array(batch)) => {
+                batch.into_iter().filter_map(|m| handle_with(&mut session, &mut backend, m)).collect()
+            }
+            Ok(message) => handle_with(&mut session, &mut backend, message).into_iter().collect(),
             Err(e) => vec![error(Value::Null, -32700, &format!("parse error: {e}"))],
         };
         for reply in replies {
@@ -125,7 +146,7 @@ fn reply(id: Value, result: Value) -> Value {
 }
 
 /// The reply to one message (none for notifications).
-pub fn handle(session: &mut Session, message: Value) -> Option<Value> {
+fn handle_with(session: &mut Session, backend: &mut Backend, message: Value) -> Option<Value> {
     let id = message.get("id").cloned();
     let method = message.get("method").and_then(Value::as_str).unwrap_or_default();
     let params = message.get("params").cloned().unwrap_or(json!({}));
@@ -141,7 +162,10 @@ pub fn handle(session: &mut Session, message: Value) -> Option<Value> {
                     "protocolVersion": version,
                     "capabilities": { "tools": { "listChanged": false } },
                     "serverInfo": { "name": "constructcad", "title": "ConstructCraft", "version": env!("CARGO_PKG_VERSION") },
-                    "instructions": INSTRUCTIONS,
+                    "instructions": match backend {
+                        Backend::Local => INSTRUCTIONS.to_string(),
+                        Backend::Live(_) => format!("{INSTRUCTIONS} {LIVE_INSTRUCTIONS}"),
+                    },
                 }),
             )
         }
@@ -155,7 +179,11 @@ pub fn handle(session: &mut Session, message: Value) -> Option<Value> {
                 return Some(error(id, -32602, &format!("unknown tool: {name}")));
             }
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            reply(id, call(session, name, args))
+            let result = match backend {
+                Backend::Local => call(session, name, args),
+                Backend::Live(client) => call_live(client, name, args),
+            };
+            reply(id, result)
         }
         _ => error(id, -32601, &format!("method not found: {method}")),
     })
@@ -205,6 +233,38 @@ fn call(session: &mut Session, name: &str, args: Value) -> Value {
     }
 }
 
+/// A tool call run in the app's open project.
+fn call_live(client: &mut Option<cc_engine::live::Client>, name: &str, args: Value) -> Value {
+    if client.is_none() {
+        match cc_engine::live::Client::connect() {
+            Ok(c) => *client = Some(c),
+            Err(message) => return tool_result(Err(json!({ "code": "io", "message": message }))),
+        }
+    }
+    let result = client.as_mut().map(|c| c.call(name, args)).unwrap_or(Ok(Value::Null));
+    // A lost connection is retried on the next call (the app may have been restarted).
+    if let Err(e) = &result
+        && e["code"] == "io"
+    {
+        *client = None;
+    }
+    tool_result(result)
+}
+
+fn tool_result(result: Result<Value, Value>) -> Value {
+    match result {
+        Ok(out) => {
+            let text = serde_json::to_string_pretty(&out).unwrap_or_default();
+            let structured = if out.is_object() { out } else { json!({ "result": out }) };
+            json!({ "content": [{ "type": "text", "text": text }], "structuredContent": structured, "isError": false })
+        }
+        Err(e) => {
+            let text = serde_json::to_string_pretty(&json!({ "error": e })).unwrap_or_default();
+            json!({ "content": [{ "type": "text", "text": text }], "isError": true })
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,7 +276,7 @@ mod tests {
         input.push(b'\n');
         input.extend_from_slice(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\r\n");
         let mut out = Vec::new();
-        serve_with(Session::default(), &input[..], &mut out, 50).unwrap();
+        serve_with(Session::default(), Backend::Local, &input[..], &mut out, 50).unwrap();
         let replies: Vec<Value> =
             String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         assert_eq!(replies.len(), 3, "{replies:?}");
