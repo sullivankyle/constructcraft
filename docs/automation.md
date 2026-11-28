@@ -160,6 +160,7 @@ ccad plugins remove <id> <folder>   remove an installed plugin
 ccad plugins new <folder> <id> [name=<name>]   a new plugin from the template
 ccad plugins test <plugin folder> [--filter <text>]   run its tests/*_test.lua
 ccad [options] mcp                  serve the commands over MCP (stdio)
+ccad --live [options] mcp           the same, run in the project open in the app
 
 -p, --project <file>   open a project (.ccad, or .ifc to import) first
 --save                 save the project afterwards (to its file)
@@ -1143,6 +1144,20 @@ Notes:
 - Paths are on the machine where `ccad` runs.
 - Errors come back as tool results with `isError` and the error object, so the model can correct its call.
 - The server speaks protocol revisions 2025-06-18, 2025-03-26 and 2024-11-05 and is implemented in `crates/cc_cli/src/mcp.rs` (JSON-RPC 2.0, one message per line).
+
+### Live link: the project open in the app
+
+With `--live`, the server runs every tool call in the project open in the ConstructCraft window instead of a session of its own, so the changes show up at once and each call is one undo step there (Ctrl+Z):
+
+```sh
+claude mcp add constructcad -- ccad --live mcp
+```
+
+The app starts the link when it opens: it listens on `127.0.0.1` only, on a port the system picks (or `CONSTRUCTCRAFT_LIVE_PORT`), and writes the port and a random token to `live.json` in the user's settings folder (`%APPDATA%\ConstructCAD` on Windows, `~/Library/Application Support/ConstructCAD` on macOS, `~/.config/ConstructCAD` elsewhere), which it removes on exit. A client must send that token. `CONSTRUCTCRAFT_LIVE=0` turns the link off.
+
+Over the link, requests run with no file access: commands that open, create, save, import or export are refused, also edits that read a file named in their arguments, so the app always knows which file it has open; the user saves from the app. Requests are also refused while no project is open or a sketch or the component editor is active. The tools list still comes from `ccad`'s own catalog, so start it with the same `--plugins` as the app to call plugin commands.
+
+Other programs can use the link directly: connect to the port and send one JSON object per line, `{"token": "…", "id": 1, "command": "wall_create", "args": {"start": [0, 0], "end": [5, 0]}}`; each reply is one line, `{"id": 1, "result": …}` or `{"id": 1, "error": {"code": …, "message": …}}`. A wrong token ends the connection. The protocol is `cc_engine::live`.
 
 ## For developers: adding a command
 
