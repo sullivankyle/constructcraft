@@ -1,0 +1,72 @@
+# Kyle's Windows build: upstream release + every feature/* branch merged into kyle-build.
+# Not part of upstream; lives only on the kyle-build branch.
+name: Kyle build
+
+on:
+  push:
+    branches: [kyle-build]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Build (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0 # tags and history, for the base version and the change list
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: kyle-build
+          cache-on-failure: true
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-nextest
+      # Tests must run under nextest: the engine's language and other state are global, so
+      # `cargo test` (one process, many threads) mixes them between tests. Clippy and the full
+      # workspace matrix are left to upstream CI on the feature branches' PRs; here the tests
+      # of the crates the features touch run in release, reusing the release build.
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Build
+        run: cargo build --release --locked -p cc_app -p cc_cli
+      - name: Test
+        run: cargo nextest run --release --locked -p cc_engine -p cc_cli -p cc_app --profile ci
+      - name: Package
+        id: pkg
+        shell: bash
+        run: |
+          base=$(git describe --tags --abbrev=0)
+          name="constructcraft-${base}-kyle-$(git rev-parse --short HEAD)-windows-x64"
+          mkdir -p "dist/$name"
+          cp target/release/constructcraft.exe target/release/ccad.exe "dist/$name/"
+          cp packaging/kyle/README-live.txt LICENSE "dist/$name/"
+          git log --oneline "${base}..HEAD" > "dist/$name/CHANGES-since-${base}.txt"
+          (cd dist && 7z a "$name.zip" "$name" > /dev/null)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.pkg.outputs.name }}
+          path: dist/*.zip
+          if-no-files-found: error
+      # Rolling prerelease so the newest build has a stable download link.
+      - name: Update kyle-build release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete kyle-build --yes --cleanup-tag 2>/dev/null || true
+          gh release create kyle-build dist/*.zip --prerelease --target "$GITHUB_SHA" \
+            --title "Kyle build (${{ steps.pkg.outputs.base }} + features)" \
+            --notes "Built from kyle-build @ ${GITHUB_SHA::8}: upstream ${{ steps.pkg.outputs.base }} plus Kyle's feature branches. Unsigned."
