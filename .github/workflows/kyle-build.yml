@@ -48,7 +48,7 @@ jobs:
         id: pkg
         shell: bash
         run: |
-          base=$(git describe --tags --abbrev=0)
+          base=$(git describe --tags --abbrev=0 --match 'v*')
           name="constructcraft-${base}-kyle-$(git rev-parse --short HEAD)-windows-x64"
           mkdir -p "dist/$name"
           cp target/release/constructcraft.exe target/release/ccad.exe "dist/$name/"
@@ -80,5 +80,5 @@ jobs:
         run: |
           f="$RUNNER_TEMP/failures.tsv"
           printf 'kyle-build: build or tests failed\tKyle build failed on kyle-build @ %s (base %s). The run log names the failing step (Format, Build, Test or Package).\n' \
-            "${GITHUB_SHA::8}" "$(git describe --tags --abbrev=0 2> /dev/null)" > "$f"
+            "${GITHUB_SHA::8}" "$(git describe --tags --abbrev=0 --match 'v*' 2> /dev/null)" > "$f"
           bash .github/kyle/report.sh "$f"
