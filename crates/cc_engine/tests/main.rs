@@ -104,6 +104,7 @@ mod truss;
 mod underlay;
 mod view_detailing;
 mod view_marks;
+mod view_range;
 mod visual_style;
 mod wall_attach;
 mod wall_draw;

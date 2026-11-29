@@ -231,7 +231,10 @@ impl Command for ViewCreate {
         let scale = given_scale.unwrap_or(scale).max(1);
         let id = edit(s, tx, |e| {
             let id = ViewId(e.alloc_id());
-            Ok(e.add_view(View::new(id, name, scale, kind)))
+            // New floor plans start with a view range.
+            let mut view = View::new(id, name, scale, kind);
+            view.range = view.default_range(e.project());
+            Ok(e.add_view(view))
         })?;
         Ok(view_out(s, id))
     }
@@ -343,6 +346,11 @@ pub struct ViewSet {
     /// lists them and `fitting_tag_set` moves, turns or hides them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fitting_tags: Option<bool>,
+    /// Floor plans: the view range, shaped like `range` in `view_get` (the
+    /// fields to change: `top`, `cut`, `bottom`, `depth`; see
+    /// `view_range_set`), or `null` to remove it (only the plan's own level drawn).
+    #[serde(default, deserialize_with = "refs::nullable", skip_serializing_if = "Option::is_none")]
+    pub range: Option<Option<super::view_range::RangeArg>>,
 }
 
 /// The render settings `patch` makes of `current` (the defaults when none):
@@ -476,6 +484,25 @@ impl Command for ViewSet {
             .as_ref()
             .map(|r| super::view_marks::apply_view_mark_type(p, &view, r.as_ref()))
             .transpose()?;
+        // The view range, over the kind `params` gives (its cut height).
+        let range = match &self.range {
+            Some(_) if !view.kind.takes_range() => return Err(EngineError::invalid(t!("msg-view-range-view"))),
+            Some(Some(arg)) => {
+                let mut base = view.clone();
+                if let Some(k) = &kind {
+                    base.kind = k.clone();
+                }
+                Some(Some(super::view_range::apply_range(p, &base, arg)?))
+            }
+            Some(None) => Some(None),
+            None => None,
+        };
+        // A new cut height stays within the plan's range.
+        if range.is_none()
+            && let (Some(r), Some(ViewKind::FloorPlan { level, cut_height, .. })) = (view.range, &kind)
+        {
+            super::view_range::check_order(p, &r, (*level, *cut_height), &view.name)?;
+        }
         // Properties the view's template controls stay as the template has them.
         if let Some(t) = view.template.and_then(|t| p.template(t)) {
             let mut new = view.clone();
@@ -493,6 +520,9 @@ impl Command for ViewSet {
             }
             if let Some(st) = visual_style {
                 new.visual_style = st;
+            }
+            if let Some(r) = range {
+                set_range(&mut new, r);
             }
             let mut kept = new.clone();
             t.apply(&mut kept);
@@ -554,9 +584,25 @@ impl Command for ViewSet {
             if let Some(on) = self.fitting_tags {
                 v.fitting_tags = on;
             }
+            if let Some(r) = range {
+                set_range(v, r);
+            }
             Ok(())
         })?;
         Ok(view_out(s, id))
+    }
+}
+
+/// Give `v` the view range `range` sets (`None`: none), with its cut height.
+fn set_range(v: &mut View, range: Option<(cc_core::view_range::ViewRange, f64)>) {
+    match range {
+        Some((r, cut)) => {
+            v.range = Some(r);
+            if let ViewKind::FloorPlan { cut_height, .. } = &mut v.kind {
+                *cut_height = cut;
+            }
+        }
+        None => v.range = None,
     }
 }
 

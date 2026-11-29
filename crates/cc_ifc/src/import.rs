@@ -2072,6 +2072,14 @@ impl<'a> Importer<'a> {
         for (level, name) in &levels {
             add_view(&mut self.p, name, ViewKind::floor_plan(*level));
         }
+        // New floor plans start with a view range.
+        let plans: Vec<ViewId> = self.p.views.values().filter(|v| v.range.is_none()).map(|v| v.id).collect();
+        for id in plans {
+            let range = self.p.view(id).and_then(|v| v.default_range(&self.p));
+            if let Some(v) = self.p.views.get_mut(&id) {
+                v.range = range;
+            }
+        }
         for (level, name) in &levels {
             add_view(&mut self.p, name, ViewKind::ceiling_plan(*level));
         }

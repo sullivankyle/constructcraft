@@ -654,6 +654,7 @@ impl<'a> EditCtx<'a> {
                     || v.mark_type.is_some()
                     || !v.mark_offsets.is_empty()
                     || !v.level_heads.is_empty()
+                    || v.range.is_some()
             })
             .filter_map(|v| {
                 let mut new = v.clone();
@@ -669,6 +670,10 @@ impl<'a> EditCtx<'a> {
                 crate::view_mark::repair_view_marks(&mut new, &elevations, &p.types);
                 // Heads of deleted levels go.
                 crate::level_head::repair_view_level_heads(&mut new, &level_ids);
+                // View ranges on deleted levels measure from the plan's own.
+                if let Some(range) = &mut new.range {
+                    range.repair(|l| level_ids.contains(&l));
+                }
                 (new != *v).then_some((v.id, new))
             })
             .collect();

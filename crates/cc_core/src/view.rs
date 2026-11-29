@@ -568,6 +568,11 @@ pub struct View {
     /// there ([`crate::tag::fitting_key`]).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub fitting_placements: std::collections::BTreeMap<String, crate::tag::TagPlacement>,
+    /// Floor plans: the view range, the heights the plan sees besides its
+    /// cut plane (see [`crate::view_range`]); `None`: only the elements of
+    /// its own level, as plans drew before view ranges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<crate::view_range::ViewRange>,
 }
 
 /// How a view shades faces and casts shadows in the styles that show more
@@ -879,6 +884,12 @@ impl ViewKind {
         matches!(self, ViewKind::ThreeD { .. })
     }
 
+    /// Whether views of this kind can have a view range ([`View::range`]):
+    /// floor plans only (ceiling plans keep their cut plane).
+    pub fn takes_range(&self) -> bool {
+        matches!(self, ViewKind::FloorPlan { .. })
+    }
+
     /// An ordinary ceiling plan of `level` cut at 1.20 m.
     pub fn ceiling_plan(level: LevelId) -> Self {
         ViewKind::CeilingPlan { level, cut_height: 1.2, underlay: Underlay::default() }
@@ -978,7 +989,23 @@ impl View {
             rebar: false,
             fitting_tags: false,
             fitting_placements: Default::default(),
+            range: None,
         }
+    }
+
+    /// The elevations of a floor plan's view range, in order (see
+    /// [`crate::view_range::Heights::ordered`]); `None` for other views and
+    /// for plans without a range.
+    pub fn range_heights(&self, project: &crate::Project) -> Option<crate::view_range::Heights> {
+        let ViewKind::FloorPlan { level, cut_height, .. } = self.kind else { return None };
+        Some(self.range?.heights(project, level, cut_height).ordered())
+    }
+
+    /// The view range a new floor plan starts with (see
+    /// [`crate::view_range::ViewRange::for_plan`]); `None` for other views.
+    pub fn default_range(&self, project: &crate::Project) -> Option<crate::view_range::ViewRange> {
+        let ViewKind::FloorPlan { level, cut_height, .. } = self.kind else { return None };
+        Some(crate::view_range::ViewRange::for_plan(project, level, cut_height))
     }
 
     /// Whether the view can label fittings: a floor plan of services.

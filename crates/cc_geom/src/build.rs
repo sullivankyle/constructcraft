@@ -1503,6 +1503,15 @@ impl ModelGeometry {
         self.solids.iter().filter_map(Solid::bounds).reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
     }
 
+    /// The lowest and highest elevations of an element's body (`None`
+    /// when it has no solid).
+    pub fn z_extent(&self, id: ElementId) -> Option<(f64, f64)> {
+        self.body_of(id)
+            .filter_map(Solid::bounds)
+            .map(|(lo, hi)| (lo.z, hi.z))
+            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+    }
+
     /// The vertical faces of an element seen from above: each one is a plan
     /// segment (the sides of a column, the faces of a component).
     pub fn plan_edges(&self, id: ElementId) -> Vec<(DVec2, DVec2)> {

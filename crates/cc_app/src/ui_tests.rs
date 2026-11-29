@@ -5488,6 +5488,14 @@ fn every_dialog_keeps_its_body_inside() {
         ("phases".into(), Box::new(crate::phases_dialog::open)),
         ("filters".into(), Box::new(crate::graphics_dialog::open_filters)),
         ("view templates".into(), Box::new(crate::graphics_dialog::open_templates)),
+        (
+            "view range".into(),
+            Box::new(|s| {
+                let plan = s.project().views.values().find(|v| v.kind.takes_range()).map(|v| v.id).unwrap();
+                s.session.execute("view_range_set", serde_json::json!({ "views": [plan.0] })).unwrap();
+                crate::view_range_ui::open(s, crate::graphics_dialog::Target::View(plan));
+            }),
+        ),
         ("new project".into(), Box::new(crate::new_project_dialog::open)),
         ("new component".into(), Box::new(crate::new_component_dialog::open)),
         ("component library".into(), Box::new(crate::library::open)),

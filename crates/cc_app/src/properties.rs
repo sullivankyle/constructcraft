@@ -3488,6 +3488,16 @@ fn view_sections(ui: &mut Ui, state: &mut AppState, id: ViewId) {
                     });
                 }
                 finish(state, &r);
+                // Floor plans: the view range, in its dialog.
+                if view.kind.takes_range() {
+                    let locked = crate::graphics_dialog::controlled(state, id, "view_range");
+                    let clicked = row(ui, &t!("prop-view-range"), |ui| {
+                        ui.add_enabled(!locked, egui::Button::new(t!("vg-edit"))).clicked()
+                    });
+                    if clicked {
+                        crate::view_range_ui::open(state, crate::graphics_dialog::Target::View(id));
+                    }
+                }
             });
             // Other levels' plans under this one.
             if let Some(u) = view.kind.underlay() {
