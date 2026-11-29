@@ -41,6 +41,7 @@ Usage:
                                       run the plugin's tests/*_test.lua, each
                                       over a new project with the plugin loaded
   ccad [options] mcp                  serve the commands over MCP (stdio)
+  ccad --live [options] mcp           the same, run in the project open in the app
 
 Arguments of `run`: a JSON object, @file.json, - (standard input), or
 key=value pairs whose values are JSON or plain text, e.g.
@@ -71,6 +72,8 @@ Options:
   --tool <plugin>.<tool>=<path>
                          the program a plugin's tool runs, for this run
                          (repeatable; checked like `plugins tools`)
+  --live                 with mcp: run the tools in the project open in the
+                         ConstructCraft window (its live link; no file commands)
   --allow-files          let a graph run commands that read or write files
                          (open, save, import, export); a graph file cannot
                          allow them itself
@@ -103,6 +106,8 @@ struct Options {
     tools: Vec<(String, String, PathBuf)>,
     /// `graph` may run file commands (`graph_run`'s `allow_files`).
     allow_files: bool,
+    /// `mcp` runs the tools in the app's open project.
+    live: bool,
     rest: Vec<String>,
 }
 
@@ -126,6 +131,7 @@ fn parse_options(args: Vec<String>) -> Result<Options, String> {
         plugins: Vec::new(),
         tools: Vec::new(),
         allow_files: false,
+        live: false,
         rest: Vec::new(),
     };
     let mut it = args.into_iter();
@@ -134,6 +140,7 @@ fn parse_options(args: Vec<String>) -> Result<Options, String> {
             "-p" | "--project" => o.project = Some(it.next().ok_or("--project needs a file")?.into()),
             "--save" => o.save = true,
             "--allow-files" => o.allow_files = true,
+            "--live" => o.live = true,
             "-V" | "--version" => o.rest.push("--version".into()),
             "--save-as" => o.save_as = Some(it.next().ok_or("--save-as needs a file")?.into()),
             "--plugins" => o.plugins.push(it.next().ok_or("--plugins needs a folder")?.into()),
@@ -697,7 +704,9 @@ fn main() -> ExitCode {
                 Ok(s) => s,
                 Err(e) => return fail(&e),
             };
-            match mcp::serve(s, std::io::stdin().lock(), std::io::stdout().lock()) {
+            let (stdin, stdout) = (std::io::stdin().lock(), std::io::stdout().lock());
+            let served = if o.live { mcp::serve_live(s, stdin, stdout) } else { mcp::serve(s, stdin, stdout) };
+            match served {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("ccad mcp: {e}");

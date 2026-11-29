@@ -160,6 +160,7 @@ ccad [opções] plugins              lista os plugins carregados com --plugins
 ccad plugins install <zip> <pasta>  instala um arquivo de plugin numa pasta de plugins
 ccad plugins remove <id> <pasta>    remove um plugin instalado
 ccad [opções] mcp                  serve os comandos por MCP (stdio)
+ccad --live [opções] mcp           o mesmo, executado no projeto aberto no aplicativo
 
 -p, --project <arquivo>   abre um projeto antes (.ccad, ou .ifc para importar)
 --save                    salva o projeto no fim (no próprio arquivo)
@@ -1144,6 +1145,20 @@ Observações:
 - Os caminhos são da máquina onde o `ccad` roda.
 - Erros voltam como resultado da ferramenta com `isError` e o objeto de erro, para que o modelo corrija a chamada.
 - O servidor fala as revisões 2025-06-18, 2025-03-26 e 2024-11-05 do protocolo e é implementado em `crates/cc_cli/src/mcp.rs` (JSON-RPC 2.0, uma mensagem por linha).
+
+### Link ao vivo: o projeto aberto no aplicativo
+
+Com `--live`, o servidor executa cada chamada de ferramenta no projeto aberto na janela do ConstructCraft, em vez de uma sessão própria, então as mudanças aparecem na hora e cada chamada é um passo de desfazer lá (Ctrl+Z):
+
+```sh
+claude mcp add constructcad -- ccad --live mcp
+```
+
+O aplicativo inicia o link ao abrir: escuta só em `127.0.0.1`, numa porta escolhida pelo sistema (ou `CONSTRUCTCRAFT_LIVE_PORT`), e grava a porta e um token aleatório em `live.json` na pasta de configurações do usuário (`%APPDATA%\ConstructCAD` no Windows, `~/Library/Application Support/ConstructCAD` no macOS, `~/.config/ConstructCAD` nos demais), que remove ao fechar. O cliente precisa enviar esse token. `CONSTRUCTCRAFT_LIVE=0` desliga o link.
+
+Pelo link, os pedidos rodam sem acesso a arquivos: comandos que abrem, criam, salvam, importam ou exportam são recusados, e também edições que leem um arquivo indicado nos argumentos, para que o aplicativo sempre saiba qual arquivo tem aberto; o usuário salva pelo aplicativo. Pedidos também são recusados quando não há projeto aberto ou quando um esboço ou o editor de componentes está ativo. A lista de ferramentas vem do catálogo do próprio `ccad`, então inicie-o com os mesmos `--plugins` do aplicativo para chamar comandos de plugins.
+
+Outros programas podem usar o link diretamente: conecte-se à porta e envie um objeto JSON por linha, `{"token": "…", "id": 1, "command": "wall_create", "args": {"start": [0, 0], "end": [5, 0]}}`; cada resposta é uma linha, `{"id": 1, "result": …}` ou `{"id": 1, "error": {"code": …, "message": …}}`. Um token errado encerra a conexão. O protocolo é `cc_engine::live`.
 
 ## Para desenvolvedores: criar um comando
 

@@ -34,6 +34,8 @@ pub struct ConstructApp {
     look: crate::preferences::Look,
     /// The window title last sent (see [`set_title`]).
     title: String,
+    /// Outside clients running commands in the open project (see [`crate::live`]).
+    live: Option<crate::live::Live>,
 }
 
 /// Set the window title when it changed. Every viewport command asks egui
@@ -123,7 +125,8 @@ impl ConstructApp {
         let dock = if named.is_empty() { initial_dock(state.project()) } else { named_dock(&named) };
         let dock_generation = state.generation;
         let recovery = crate::recovery::Recovery::new(crate::recovery::folder());
-        Self { state, dock, dock_generation, recovery, look, title: String::new() }
+        let live = crate::live::start(&cc.egui_ctx);
+        Self { state, dock, dock_generation, recovery, look, title: String::new(), live }
     }
 }
 
@@ -571,6 +574,7 @@ impl ConstructApp {
         crate::preferences::sync_look(&ctx, &mut self.state.prefs, &mut self.look);
         crate::theme::sync(&ctx);
         self.state.sync();
+        crate::live::poll(self.live.as_ref(), &mut self.state, &ctx);
         self.recovery.set_interval(self.state.prefs.autosave_interval());
         self.recovery.tick(&self.state);
         self.state.updates.poll();
