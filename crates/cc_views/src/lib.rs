@@ -119,7 +119,8 @@ pub fn generate_temporary(
             };
             let drawn = (view.detail, view.style());
             let marks = (view.scale, &view.mark_offsets);
-            let mut d = plan::plan_drawing(project, geom, *level, *cut_height, (ceiling, structural), marks, drawn);
+            let cut = plan::PlanCut { cut_height: *cut_height, range: view.range_heights(project) };
+            let mut d = plan::plan_drawing(project, geom, *level, cut, (ceiling, structural), marks, drawn);
             joins::merge(project, &mut d);
             let style = view.style();
             if !style.fills() {

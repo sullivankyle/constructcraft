@@ -1,6 +1,7 @@
 use crate::{Drawing2D, LineStyle};
 use cc_core::tag::TagSymbol;
 use cc_core::view_mark::{MarkArrow, MarkStyle};
+use cc_core::view_range::{Band, Heights};
 use cc_core::{
     DetailLevel, ElementId, ElementKind, LayerFunction, LevelId, Project, TypeData, ViewId, ViewKind, VisualStyle,
 };
@@ -116,16 +117,28 @@ pub fn plan_of(
     scale: u32,
     drawn: (DetailLevel, VisualStyle),
 ) -> Drawing2D {
-    plan_drawing(project, geom, level, cut_height, (ceiling, structural), (scale, &BTreeMap::new()), drawn)
+    let cut = PlanCut { cut_height, range: None };
+    plan_drawing(project, geom, level, cut, (ceiling, structural), (scale, &BTreeMap::new()), drawn)
+}
+
+/// The heights a plan sees: its cut plane, and the view range of a floor
+/// plan that has one ([`cc_core::View::range_heights`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PlanCut {
+    /// Height of the cut plane above the plan's level.
+    pub cut_height: f64,
+    /// The view range: the columns, beams, walls and floors of other levels
+    /// that reach into it are drawn too (`None`: only the level's own).
+    pub range: Option<Heights>,
 }
 
 /// [`plan_of`] with the elevation markers moved by `marks` (a plan's
-/// [`cc_core::View::mark_offsets`]).
+/// [`cc_core::View::mark_offsets`]) and the view range of `cut`.
 pub(crate) fn plan_drawing(
     project: &Project,
     geom: &ModelGeometry,
     level: LevelId,
-    cut_height: f64,
+    PlanCut { cut_height, range }: PlanCut,
     (ceiling, structural): (bool, bool),
     (scale, marks): (u32, &BTreeMap<ViewId, DVec2>),
     (detail, style): (DetailLevel, VisualStyle),
@@ -198,11 +211,14 @@ pub(crate) fn plan_drawing(
             _ => {}
         }
     }
+    if let Some(range) = range.filter(|_| !ceiling) {
+        draw_other_floors(&mut d, project, geom, level, range, &shown);
+    }
     if !ceiling && !structural {
         crate::topography::draw(&mut d, project, geom, level, cut_z, scale);
     }
     if !ceiling {
-        draw_structure(&mut d, project, geom, level, cut_z, spacing, structural);
+        draw_structure(&mut d, project, geom, level, (cut_z, range), spacing, structural);
         draw_pieces(&mut d, &connections, cut_z, false, cover.as_mut());
     }
     if !structural {
@@ -217,18 +233,31 @@ pub(crate) fn plan_drawing(
         draw_trusses(&mut d, project, level, &shown);
     }
 
-    for (e, _) in project.walls().filter(|(e, _)| e.level == level && shown(e)) {
-        if let Some(g) = geom.walls.get(&e.id) {
-            draw_wall(&mut d, project, g, cut_z, spacing, detail);
-            draw_recesses(&mut d, g, (cut_z, ceiling), &|id| project.element(id).is_some_and(shown));
-            if !structural {
-                draw_openings(&mut d, project, geom, g, (ceiling, cut_z), (detail, scale));
-            }
+    // The level's walls, and those of other levels that reach into the view
+    // range below its top: cut or seen as the level's own, dashed beyond its bottom.
+    for (e, _) in project.walls().filter(|(e, _)| shown(e)) {
+        let Some(g) = geom.walls.get(&e.id) else { continue };
+        let band = match range {
+            _ if e.level == level => None,
+            Some(r) => match r.band(wall_span(g), false) {
+                Some(Band::Above) | None => continue,
+                band => band,
+            },
+            None => continue,
+        };
+        let from = d.prims.len();
+        draw_wall(&mut d, project, g, cut_z, spacing, detail);
+        draw_recesses(&mut d, g, (cut_z, ceiling), &|id| project.element(id).is_some_and(shown));
+        if !structural {
+            draw_openings(&mut d, project, geom, g, (ceiling, cut_z), (detail, scale));
+        }
+        if band == Some(Band::Beyond) {
+            beyond(&mut d, from);
         }
     }
     // Columns over the walls they stand in (issue 276).
     if !ceiling {
-        draw_columns(&mut d, project, level, (cut_z, spacing, detail), structural);
+        draw_columns(&mut d, project, level, (cut_z, spacing, detail), structural, range);
     }
 
     if !ceiling && let Some((lo, hi)) = geom.bounds() {
@@ -589,19 +618,28 @@ fn rises_into(project: &Project, e: &cc_core::Element, (level_z, cut_z): (f64, f
 
 /// Foundations, beams, stairs, ramps and railings of `level` as seen from the
 /// cut plane (columns: [`draw_columns`]), and the stairs and ramps of other
-/// levels that rise into its plan (see [`rises_into`]).
+/// levels that rise into its plan (see [`rises_into`]); with a view
+/// `range`, the beams of other levels that reach into it too.
 fn draw_structure(
     d: &mut Drawing2D,
     project: &Project,
     geom: &ModelGeometry,
     level: LevelId,
-    cut_z: f64,
+    (cut_z, range): (f64, Option<Heights>),
     spacing: f64,
     structural: bool,
 ) {
     let level_z = project.level_elevation(level);
+    // Where a beam of another level lies in the view range (`None`: not in it).
+    let beam_band = |e: &cc_core::Element| -> Option<Band> {
+        match (&e.kind, range) {
+            (ElementKind::Beam(_), Some(r)) if e.level != level => r.band(geom.beams.get(&e.id)?.z_bounds(), true),
+            _ => None,
+        }
+    };
     let shown = |e: &&cc_core::Element| {
-        (!structural || is_structural(e)) && (e.level == level || rises_into(project, e, (level_z, cut_z)))
+        (!structural || is_structural(e))
+            && (e.level == level || rises_into(project, e, (level_z, cut_z)) || beam_band(e).is_some())
     };
     for e in project.elements.values().filter(shown) {
         let id = Some(e.id);
@@ -653,14 +691,17 @@ fn draw_structure(
                 let (bottom, top) = g.z_bounds();
                 // Beams above the cut plane are dashed (in structural plans, seen
                 // from below, they are drawn); cut beams are drawn heavy.
-                let style = if bottom > cut_z && structural {
-                    LineStyle::Projection
-                } else if bottom > cut_z {
-                    LineStyle::Hidden
-                } else if top >= cut_z {
-                    LineStyle::Cut
-                } else {
-                    LineStyle::Projection
+                // Another level's beam by where it lies in the view range,
+                // dashed beyond its bottom.
+                let style = match beam_band(e) {
+                    Some(Band::Above) if structural => LineStyle::Projection,
+                    Some(Band::Above | Band::Beyond) => LineStyle::Hidden,
+                    Some(Band::Cut) => LineStyle::Cut,
+                    Some(Band::Projection) => LineStyle::Projection,
+                    None if bottom > cut_z && structural => LineStyle::Projection,
+                    None if bottom > cut_z => LineStyle::Hidden,
+                    None if top >= cut_z => LineStyle::Cut,
+                    None => LineStyle::Projection,
                 };
                 d.polyline(&g.outline(), true, style, id);
             }
@@ -687,34 +728,101 @@ fn draw_structure(
 /// walls, so a column standing in or crossing a wall shows whole over the
 /// wall's cut; a wall joined with an architectural column still cuts it, as
 /// [`crate::joins::merge`] paints the cutting element over the one it cuts.
+/// With a view `range`, the columns of other levels that reach into it are
+/// drawn too: a column from the ground floor to the roof is cut in the plan
+/// of every level it passes through.
 fn draw_columns(
     d: &mut Drawing2D,
     project: &Project,
     level: LevelId,
     (cut_z, spacing, detail): (f64, f64, DetailLevel),
     structural: bool,
+    range: Option<Heights>,
 ) {
-    for e in project.elements.values().filter(|e| e.level == level && (!structural || is_structural(e))) {
+    for e in project.elements.values().filter(|e| !structural || is_structural(e)) {
         let id = Some(e.id);
         let (ElementKind::Column(c), Some(data @ TypeData::Column { .. })) =
             (&e.kind, project.element_type(e.type_id).map(|t| &t.data))
         else {
             continue;
         };
+        let (base, top) = project.column_span(e, c);
+        let band = match range {
+            _ if e.level == level => {
+                if base <= cut_z && cut_z <= top {
+                    Band::Cut
+                } else if base > cut_z {
+                    Band::Above
+                } else {
+                    Band::Projection
+                }
+            }
+            Some(r) => match r.band((base, top), false) {
+                Some(band) => band,
+                None => continue,
+            },
+            None => continue,
+        };
         let Some(section) = cc_geom::section::detailed(project, data, detail) else { continue };
         let (outer, holes) = cc_geom::section::column_body(&section, c.position, c.rotation_deg);
-        let (base, top) = project.column_span(e, c);
-        let style = if base <= cut_z && cut_z <= top {
-            let material = data.cut_material();
-            crate::cut::cut_fill_with_holes(d, project, material, &outer, &holes, spacing, id);
-            LineStyle::Cut
-        } else if base > cut_z {
-            LineStyle::Hidden
-        } else {
-            LineStyle::Projection
+        let style = match band {
+            Band::Cut => {
+                let material = data.cut_material();
+                crate::cut::cut_fill_with_holes(d, project, material, &outer, &holes, spacing, id);
+                LineStyle::Cut
+            }
+            Band::Above | Band::Beyond => LineStyle::Hidden,
+            Band::Projection => LineStyle::Projection,
         };
         for outline in std::iter::once(&outer).chain(&holes) {
             d.polyline(outline, true, style, id);
+        }
+    }
+}
+
+/// The lowest and highest points of a wall's body.
+fn wall_span(g: &WallGeom) -> (f64, f64) {
+    let lo = g.bottom_profile.iter().fold(g.base_z, |z, s| z.min(s.2).min(s.3));
+    let hi = g.top_profile.iter().fold(g.top_z, |z, s| z.max(s.2).max(s.3));
+    (lo, hi)
+}
+
+/// Draw what `d` got from `from` on as seen beyond the bottom of the view
+/// range: every line dashed, no fills.
+fn beyond(d: &mut Drawing2D, from: usize) {
+    let tail = d.prims.split_off(from.min(d.prims.len()));
+    d.prims.extend(tail.into_iter().filter_map(|p| match p {
+        crate::Prim::Line { a, b, element, pen, .. } => {
+            Some(crate::Prim::Line { a, b, style: LineStyle::Hidden, element, pen })
+        }
+        crate::Prim::Fill { .. } => None,
+        other => Some(other),
+    }));
+}
+
+/// The floors of other levels that reach into a floor plan's view `range`
+/// below its cut plane: their outlines and openings as the level's own,
+/// dashed beyond the bottom.
+fn draw_other_floors(
+    d: &mut Drawing2D,
+    project: &Project,
+    geom: &ModelGeometry,
+    level: LevelId,
+    range: Heights,
+    shown: &dyn Fn(&cc_core::Element) -> bool,
+) {
+    for e in project.elements.values().filter(|e| e.level != level && shown(e)) {
+        let ElementKind::Floor(f) = &e.kind else { continue };
+        let Some(extent) = geom.z_extent(e.id) else { continue };
+        let style = match range.band(extent, true) {
+            Some(Band::Cut | Band::Projection) => LineStyle::Projection,
+            Some(Band::Beyond) => LineStyle::Hidden,
+            Some(Band::Above) | None => continue,
+        };
+        let id = Some(e.id);
+        d.polyline(&f.boundary, true, style, id);
+        for o in f.all_openings() {
+            d.polyline(o, true, style, id);
         }
     }
 }
@@ -2384,5 +2492,131 @@ mod tests {
         // Closed: the lid's outline only, no slivers of the seat between its chords.
         let closed = seen(vec![piece("seat", seat, false), piece("lid", lid, false)]);
         assert!((closed - polygon(0.2, 24.0)).abs() < 1e-6, "{closed}");
+    }
+
+    use cc_core::view_range::{RangeLevel, RangePlane, ViewRange};
+
+    /// An element on `level`.
+    fn on_level(id: ElementId, level: LevelId, type_id: cc_core::ElementTypeId, kind: ElementKind) -> Element {
+        Element {
+            id,
+            level,
+            type_id,
+            mark: String::new(),
+            comments: String::new(),
+            uid: Default::default(),
+            kind,
+            phase_created: Default::default(),
+            phase_demolished: None,
+            design_option: None,
+            paints: Vec::new(),
+            plugin_data: Default::default(),
+        }
+    }
+
+    /// Levels at 0, 3, 6 and 9 m; a column standing on the lowest with its
+    /// top on the highest (through three storeys), and a beam on the level
+    /// at 6 m with its top on it.
+    fn tall_column() -> (Document, Vec<LevelId>, ElementId, ElementId) {
+        let mut doc = Document::new(Project::from_template());
+        let mut levels: Vec<LevelId> = doc.project.levels.iter().map(|l| l.id).collect();
+        assert_eq!(doc.project.levels[1].elevation, 3.0, "the template's first floor");
+        let (column, beam) = doc.edit("t", |e| {
+            for z in [6.0, 9.0] {
+                let id = LevelId(e.alloc_id());
+                e.levels_mut().push(cc_core::Level { id, name: format!("L{z}"), elevation: z });
+                levels.push(id);
+            }
+            let column_t = e.project().default_type(Category::Column).unwrap();
+            let beam_t = e.project().default_type(Category::Beam).unwrap();
+            let c = ElementId(e.alloc_id());
+            let kind = ElementKind::Column(cc_core::Column {
+                position: DVec2::new(2.0, 2.0),
+                rotation_deg: 0.0,
+                base_offset: 0.0,
+                height: 3.0,
+                top: cc_core::WallTop::Level { level: levels[3], offset: 0.0 },
+                structural: true,
+                base_support: Default::default(),
+            });
+            e.add_element(on_level(c, levels[0], column_t, kind));
+            let b = ElementId(e.alloc_id());
+            let kind = ElementKind::Beam(cc_core::Beam::new(DVec2::new(0.0, 6.0), DVec2::new(6.0, 6.0), 0.0));
+            e.add_element(on_level(b, levels[2], beam_t, kind));
+            (c, b)
+        });
+        (doc, levels, column, beam)
+    }
+
+    /// The floor plan of `level` cut at 1.20 m, with `range` (`None`: as plans drew before ranges).
+    fn ranged(doc: &Document, geom: &ModelGeometry, level: LevelId, range: Option<ViewRange>) -> Drawing2D {
+        let range = range.map(|r| r.heights(&doc.project, level, 1.2).ordered());
+        let cut = PlanCut { cut_height: 1.2, range };
+        let drawn = (DetailLevel::Medium, VisualStyle::HiddenLine);
+        plan_drawing(&doc.project, geom, level, cut, (false, false), (50, &BTreeMap::new()), drawn)
+    }
+
+    /// The styles of the lines of `id`, but its cut pattern's.
+    fn styles_of(d: &Drawing2D, id: ElementId) -> Vec<LineStyle> {
+        d.prims
+            .iter()
+            .filter_map(|p| match p {
+                Prim::Line { style, element: Some(e), .. } if *e == id && *style != LineStyle::Hatch => Some(*style),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A column from the ground floor to the roof is cut in
+    /// the plan of every level it passes through once the plans have a view
+    /// range; without one, only its own level's plan draws it.
+    #[test]
+    fn a_column_through_three_storeys_is_cut_in_the_middle_plans() {
+        let (doc, levels, column, _) = tall_column();
+        let geom = ModelGeometry::build(&doc.project);
+        for middle in [levels[1], levels[2]] {
+            let d = ranged(&doc, &geom, middle, Some(ViewRange::default()));
+            let styles = styles_of(&d, column);
+            assert!(!styles.is_empty() && styles.iter().all(|s| *s == LineStyle::Cut), "{styles:?}");
+            assert!(!fills_of(&d, column).is_empty(), "the cut column is filled");
+            // Without a range, as before: not drawn.
+            assert!(styles_of(&ranged(&doc, &geom, middle, None), column).is_empty());
+        }
+        // The top level's plan does not see it: it ends on the level.
+        let top = ranged(&doc, &geom, levels[3], Some(ViewRange::default()));
+        assert!(styles_of(&top, column).is_empty());
+    }
+
+    /// A beam of the level above shows dashed in a plan whose range reaches
+    /// it (seen from below in a structural plan), and not when the top of
+    /// the range stays under it.
+    #[test]
+    fn a_beam_on_the_level_above_shows_by_the_range() {
+        let (doc, levels, _, beam) = tall_column();
+        let geom = ModelGeometry::build(&doc.project);
+        let plan = levels[1];
+        let d = ranged(&doc, &geom, plan, Some(ViewRange::default()));
+        let styles = styles_of(&d, beam);
+        assert!(!styles.is_empty() && styles.iter().all(|s| *s == LineStyle::Hidden), "{styles:?}");
+        let low = ViewRange { top: RangePlane { level: RangeLevel::This, offset: 2.0 }, ..ViewRange::default() };
+        assert!(styles_of(&ranged(&doc, &geom, plan, Some(low)), beam).is_empty());
+        assert!(styles_of(&ranged(&doc, &geom, plan, None), beam).is_empty(), "no range: its own plan only");
+        // The level above's plan, looking down past the beam's level: beyond the bottom, dashed.
+        let deep = ViewRange { depth: RangePlane { level: RangeLevel::Below, offset: 0.0 }, ..ViewRange::default() };
+        let above = ranged(&doc, &geom, levels[3], Some(deep));
+        let styles = styles_of(&above, beam);
+        assert!(!styles.is_empty() && styles.iter().all(|s| *s == LineStyle::Hidden), "{styles:?}");
+    }
+
+    /// A range only adds other levels' elements: a plan with the default
+    /// range whose range reaches nothing else draws exactly as without one,
+    /// which is how every plan of an older file draws.
+    #[test]
+    fn a_plan_without_other_levels_in_range_draws_as_before() {
+        let (doc, levels, _, _) = tall_column();
+        let geom = ModelGeometry::build(&doc.project);
+        let before = plan(&doc.project, &geom, levels[0], 1.2, false, 50);
+        assert_eq!(ranged(&doc, &geom, levels[0], None), before);
+        assert_eq!(ranged(&doc, &geom, levels[0], Some(ViewRange::default())), before);
     }
 }

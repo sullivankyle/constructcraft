@@ -944,6 +944,14 @@ impl Project {
             if let Some(u) = view.kind.underlay_mut() {
                 repairs += u.repair(|l| levels.contains(&l));
             }
+            // The view range: only on floor plans, its offsets numbers, on levels that exist.
+            if view.range.is_some() && !view.kind.takes_range() {
+                view.range = None;
+                repairs += 1;
+            }
+            if let Some(range) = &mut view.range {
+                repairs += range.repair(|l| levels.contains(&l));
+            }
             // The sun: only on views that take one, its values in range, on a level that exists.
             if view.sun.is_some() && !view.kind.takes_sun() {
                 view.sun = None;

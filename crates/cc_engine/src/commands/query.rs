@@ -644,6 +644,8 @@ pub(crate) fn view_json(s: &Session, id: ViewId) -> Option<Value> {
         "level_heads": super::level_heads::view_level_heads_json(s.project(), v),
         "rebar": v.shows_rebar(),
         "fitting_tags": v.takes_fitting_tags().then_some(v.fitting_tags),
+        "range": super::view_range::view_range_json(v),
+        "range_elevations": super::view_range::view_range_elevations_json(s.project(), v),
     }))
 }
 
@@ -678,8 +680,10 @@ impl Command for ViewsList {
 /// or the settings `view_set` takes plus `derived` (azimuth and altitude,
 /// `above_horizon`, the current frame's `date` and `time`, `sunrise` and
 /// `sunset`, the number of `frames`, `site_known` and whether it is the
-/// `conventional` sun), and its `shading` (`ambient` and `shadow`, null for
-/// views that take no sun).
+/// `conventional` sun), its `shading` (`ambient` and `shadow`, null for
+/// views that take no sun), and a floor plan's view `range` (as `view_set`
+/// takes it, null without one) with `range_elevations` (its top, cut,
+/// bottom and depth now, null for no limit).
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ViewGet {

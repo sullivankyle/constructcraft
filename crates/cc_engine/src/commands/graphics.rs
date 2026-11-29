@@ -865,6 +865,7 @@ pub(crate) fn template_json(p: &Project, t: &ViewTemplate) -> Value {
         "detail": t.detail.name(),
         "visual_style": t.visual_style.map_or("default", |s| s.name()),
         "underlay": t.underlay,
+        "view_range": t.view_range.as_ref().map(super::view_range::planes_json),
         "design_options": t.design_options.values().map(|o| super::design_options::option_ref_json(p, Some(*o))).collect::<Vec<_>>(),
         "graphics": graphics_json(p, &t.graphics),
         "views": p.views.values().filter(|v| v.template == Some(t.id)).map(|v| v.id.0).collect::<Vec<_>>(),
@@ -997,10 +998,15 @@ pub struct TemplateSet {
     /// template's choices; sets left out show automatically).
     #[serde(default)]
     pub design_options: Option<Vec<super::design_options::OptionChoice>>,
+    /// Floor plans: the view range, like `view_range_set`'s planes (`top`,
+    /// `bottom`, `depth`, and `cut`, the template's cut height), merged over
+    /// the template's; `null` for none (the plans draw only their own level).
+    #[serde(default, deserialize_with = "refs::nullable", skip_serializing_if = "Option::is_none")]
+    pub view_range: Option<Option<super::view_range::RangeArg>>,
     /// Which properties the template controls: `scale`, `categories`,
     /// `filters`, `cut_height`, `discipline`, `structural`, `phase_filter`,
-    /// `detail`, `visual_style`, `underlay`, `design_options` (true/false).
-    /// `design_options` is off unless set.
+    /// `detail`, `visual_style`, `underlay`, `view_range`, `design_options`
+    /// (true/false). `design_options` is off unless set.
     #[serde(default)]
     pub include: Option<Value>,
 }
@@ -1056,6 +1062,23 @@ impl Command for TemplateSet {
             let levels: Vec<_> = p.levels.iter().map(|l| l.id).collect();
             if t.underlay.clone().repair(|l| levels.contains(&l)) > 0 {
                 return Err(EngineError::not_found("level"));
+            }
+        }
+        match &self.view_range {
+            Some(Some(arg)) => {
+                t.view_range = Some(super::view_range::apply_planes(p, t.view_range.unwrap_or_default(), arg)?);
+                t.cut_height = super::view_range::cut_of(arg, t.cut_height)?;
+            }
+            Some(None) => t.view_range = None,
+            None => {}
+        }
+        // The range runs down in order in every plan that follows the template.
+        if let Some(range) = t.view_range.filter(|_| t.include.view_range) {
+            for v in p.views.values().filter(|v| v.template == Some(id)) {
+                if let cc_core::ViewKind::FloorPlan { level, cut_height, .. } = v.kind {
+                    let cut = if t.include.cut_height { t.cut_height } else { cut_height };
+                    super::view_range::check_order(p, &range, (level, cut), &v.name)?;
+                }
             }
         }
         edit(s, t!("tx-template-modify"), |e| {

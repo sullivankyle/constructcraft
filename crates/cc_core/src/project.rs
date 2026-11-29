@@ -1509,6 +1509,12 @@ impl Project {
         self.levels.iter().filter(|l| l.elevation > elevation + 1e-9).min_by(|a, b| a.elevation.total_cmp(&b.elevation))
     }
 
+    /// The level directly below `id`, if any.
+    pub fn level_below(&self, id: LevelId) -> Option<&Level> {
+        let elevation = self.level_elevation(id);
+        self.levels.iter().filter(|l| l.elevation < elevation - 1e-9).max_by(|a, b| a.elevation.total_cmp(&b.elevation))
+    }
+
     /// Before `e` moves from its level to `to`: a top attached to a level
     /// moves up or down as many levels as the base (a column from the ground
     /// floor to the first floor pasted on the first floor reaches the second).

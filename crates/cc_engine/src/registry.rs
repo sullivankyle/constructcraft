@@ -499,6 +499,7 @@ registry![
         level_heads::LevelHeadSet,
         views::ViewCreate,
         views::ViewSet,
+        view_range::ViewRangeSet,
         schedule::ScheduleGet,
         schedule::ScheduleSet,
         views::ViewDuplicate,
