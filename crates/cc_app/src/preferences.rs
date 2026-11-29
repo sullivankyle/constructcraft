@@ -1214,95 +1214,101 @@ fn shortcuts(ui: &mut Ui, state: &mut AppState, editor: &mut ShortcutEditor) {
         for (target, label) in commands {
             let keys = keys_of(&custom, &target);
             let changed = custom.contains_key(&target.id());
-            settings::list_row(ui, &label, |ui| {
-                // Right to left: Default, then what the keys were or why they
-                // were refused, then the keys.
-                ui.spacing_mut().item_spacing.x = 8.0;
-                if target.customizable() && changed {
-                    let reset = settings::button(ui, changed, &t!("pref-shortcut-reset"));
-                    reset.widget_info(|| {
-                        let text = format!("{} {label}", t!("pref-shortcut-reset"));
-                        egui::WidgetInfo::labeled(egui::WidgetType::Button, changed, text)
-                    });
-                    if reset.clicked() {
-                        change = Some((target.clone(), target.default_shortcut().unwrap_or_default().to_string()));
-                    }
-                }
-                if !target.customizable() {
-                    let fixed = keys.clone().unwrap_or_default();
-                    crate::ribbon::key_cap(ui, &fixed).on_hover_text(t!("pref-shortcut-fixed"));
-                    return;
-                }
-                let editing = editor.editing.as_ref().filter(|e| e.target == target);
-                // Another command with the same keys (from an imported file or an older version).
-                let shared = keys.as_ref().and_then(|k| owners.get(k)).and_then(|o| o.iter().find(|l| **l != label));
-                if let Some(why) = editing.and_then(|e| e.error.as_ref()) {
-                    ui.label(RichText::new(why).size(11.5).color(PALETTE.danger));
-                } else if let (Some(other), Some(k)) = (shared, keys.as_ref()) {
-                    let text = t!("pref-shortcut-taken", "keys" => k, "command" => other);
-                    ui.label(RichText::new(text).size(11.5).color(PALETTE.danger));
-                } else if changed {
-                    let default = target.default_shortcut().unwrap_or("—");
-                    let text = t!("pref-shortcut-default", "keys" => default);
-                    ui.label(RichText::new(text).size(11.5).color(PALETTE.text_faint));
-                }
-                let mut text = editing.map_or_else(|| keys.clone().unwrap_or_default(), |e| e.text.clone());
-                let field = egui::TextEdit::singleline(&mut text)
-                    .id(ui.id().with(("shortcut", target.id())))
-                    .char_limit(MAX_SHORTCUT_TEXT)
-                    .desired_width(72.0)
-                    .horizontal_align(Align::Center)
-                    .font(egui::FontId::new(12.5, theme::semibold()))
-                    .hint_text("—");
-                settings::framed(ui);
-                let r = ui.add(field);
-                r.widget_info(|| egui::WidgetInfo::text_edit(true, keys.clone().unwrap_or_default(), &text, &label));
-                let text: String = text
-                    .chars()
-                    .filter(|c| c.is_ascii_alphanumeric() || *c == '+')
-                    .map(|c| c.to_ascii_uppercase())
-                    .collect();
-                if r.gained_focus() {
-                    // Typed keys replace the old ones.
-                    if let Some(mut s) = egui::text_edit::TextEditState::load(ui.ctx(), r.id) {
-                        let all = egui::text_selection::CCursorRange::two(
-                            egui::text::CCursor::new(0),
-                            egui::text::CCursor::new(text.chars().count()),
-                        );
-                        s.cursor.set_char_range(Some(all));
-                        s.store(ui.ctx(), r.id);
-                    }
-                }
-                let elsewhere = editor.editing.as_ref().is_none_or(|e| e.target != target);
-                if r.gained_focus() || (r.has_focus() && elsewhere) {
-                    let (original, typed) = (keys.clone().unwrap_or_default(), text.clone());
-                    editor.editing = Some(Editing { target: target.clone(), text: typed, error: None, original });
-                } else if r.changed()
-                    && let Some(e) = editor.editing.as_mut()
-                {
-                    e.text = text.clone();
-                    e.error = None;
-                    // Each shortcut typed on the way applies at once (W, then WA, then WAF).
-                    if Shortcut::parse(&text).is_some() {
-                        change = Some((target.clone(), text.clone()));
-                    }
-                }
-                if r.lost_focus() {
-                    if text.is_empty() {
-                        // Leaving the field empty takes the keys away.
-                        if keys.is_some() {
-                            change = Some((target.clone(), String::new()));
+            // Its own id: commands with the same name keep their own row width.
+            let _ = ui.push_id(target.id(), |ui| {
+                settings::list_row(ui, &label, |ui| {
+                    // Right to left: Default, then what the keys were or why they
+                    // were refused, then the keys.
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if target.customizable() && changed {
+                        let reset = settings::button(ui, changed, &t!("pref-shortcut-reset"));
+                        reset.widget_info(|| {
+                            let text = format!("{} {label}", t!("pref-shortcut-reset"));
+                            egui::WidgetInfo::labeled(egui::WidgetType::Button, changed, text)
+                        });
+                        if reset.clicked() {
+                            change = Some((target.clone(), target.default_shortcut().unwrap_or_default().to_string()));
                         }
-                    } else if Shortcut::parse(&text).is_none() {
-                        let editing = editor.editing.as_ref().filter(|e| e.target == target);
-                        let original = editing.map(|e| e.original.clone());
-                        change = Some((target.clone(), original.unwrap_or_default()));
-                        invalid = true;
                     }
-                    if !invalid && editor.editing.as_ref().is_some_and(|e| e.target == target && e.error.is_none()) {
-                        editor.editing = None;
+                    if !target.customizable() {
+                        let fixed = keys.clone().unwrap_or_default();
+                        crate::ribbon::key_cap(ui, &fixed).on_hover_text(t!("pref-shortcut-fixed"));
+                        return;
                     }
-                }
+                    let editing = editor.editing.as_ref().filter(|e| e.target == target);
+                    // Another command with the same keys (from an imported file or an older version).
+                    let owners_of = keys.as_ref().and_then(|k| owners.get(k));
+                    let shared = owners_of.and_then(|o| o.iter().find(|l| **l != label));
+                    if let Some(why) = editing.and_then(|e| e.error.as_ref()) {
+                        ui.label(RichText::new(why).size(11.5).color(PALETTE.danger));
+                    } else if let (Some(other), Some(k)) = (shared, keys.as_ref()) {
+                        let text = t!("pref-shortcut-taken", "keys" => k, "command" => other);
+                        ui.label(RichText::new(text).size(11.5).color(PALETTE.danger));
+                    } else if changed {
+                        let default = target.default_shortcut().unwrap_or("—");
+                        let text = t!("pref-shortcut-default", "keys" => default);
+                        ui.label(RichText::new(text).size(11.5).color(PALETTE.text_faint));
+                    }
+                    let mut text = editing.map_or_else(|| keys.clone().unwrap_or_default(), |e| e.text.clone());
+                    let field = egui::TextEdit::singleline(&mut text)
+                        .id(ui.id().with(("shortcut", target.id())))
+                        .char_limit(MAX_SHORTCUT_TEXT)
+                        .desired_width(72.0)
+                        .horizontal_align(Align::Center)
+                        .font(egui::FontId::new(12.5, theme::semibold()))
+                        .hint_text("—");
+                    settings::framed(ui);
+                    let r = ui.add(field);
+                    let shown = keys.clone().unwrap_or_default();
+                    r.widget_info(|| egui::WidgetInfo::text_edit(true, shown.clone(), &text, &label));
+                    let text: String = text
+                        .chars()
+                        .filter(|c| c.is_ascii_alphanumeric() || *c == '+')
+                        .map(|c| c.to_ascii_uppercase())
+                        .collect();
+                    if r.gained_focus() {
+                        // Typed keys replace the old ones.
+                        if let Some(mut s) = egui::text_edit::TextEditState::load(ui.ctx(), r.id) {
+                            let all = egui::text_selection::CCursorRange::two(
+                                egui::text::CCursor::new(0),
+                                egui::text::CCursor::new(text.chars().count()),
+                            );
+                            s.cursor.set_char_range(Some(all));
+                            s.store(ui.ctx(), r.id);
+                        }
+                    }
+                    let elsewhere = editor.editing.as_ref().is_none_or(|e| e.target != target);
+                    if r.gained_focus() || (r.has_focus() && elsewhere) {
+                        let (original, typed) = (keys.clone().unwrap_or_default(), text.clone());
+                        editor.editing = Some(Editing { target: target.clone(), text: typed, error: None, original });
+                    } else if r.changed()
+                        && let Some(e) = editor.editing.as_mut()
+                    {
+                        e.text = text.clone();
+                        e.error = None;
+                        // Each shortcut typed on the way applies at once (W, then WA, then WAF).
+                        if Shortcut::parse(&text).is_some() {
+                            change = Some((target.clone(), text.clone()));
+                        }
+                    }
+                    if r.lost_focus() {
+                        if text.is_empty() {
+                            // Leaving the field empty takes the keys away.
+                            if keys.is_some() {
+                                change = Some((target.clone(), String::new()));
+                            }
+                        } else if Shortcut::parse(&text).is_none() {
+                            let editing = editor.editing.as_ref().filter(|e| e.target == target);
+                            let original = editing.map(|e| e.original.clone());
+                            change = Some((target.clone(), original.unwrap_or_default()));
+                            invalid = true;
+                        }
+                        let done = editor.editing.as_ref().is_some_and(|e| e.target == target && e.error.is_none());
+                        if !invalid && done {
+                            editor.editing = None;
+                        }
+                    }
+                });
             });
         }
     });

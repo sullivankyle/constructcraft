@@ -646,6 +646,7 @@ impl UiCommand {
     }
 
     /// The command whose shortcut is `keys` (its text, as `WA` or `Ctrl+Q`).
+    #[cfg(test)]
     pub fn from_keys(keys: &str) -> Option<UiCommand> {
         Self::all().into_iter().find(|c| c.shortcut().as_deref() == Some(keys))
     }
