@@ -989,7 +989,7 @@ projection-orthographic = Ortogonalny
 prop-projection = Rzutowanie
 action-toggle-projection = Przełącz rzutowanie
 cmd-desc-toggle-projection = Przełącza aktywny widok 3D między rzutowaniem perspektywicznym a ortogonalnym. Rozmiar tego, co znajduje się w środku widoku, pozostaje taki sam.
-action-line-weights = Pokaż grubości linii
+action-line-weights = Skalowane grubości linii
 cmd-desc-line-weights = Włączone: widoki 2D i arkusze rysują każdą linię z jej grubością wydruku, która rośnie przy przybliżaniu i maleje przy oddalaniu, jak na wydruku. Wyłączone: wszystkie linie cienkie, niezależnie od powiększenia. Twoje ustawienie, niezapisywane w projekcie.
 why-projection-3d = Otwórz widok 3D, aby przełączyć jego rzutowanie.
 

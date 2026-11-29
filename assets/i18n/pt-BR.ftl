@@ -989,7 +989,7 @@ projection-orthographic = Ortogonal
 prop-projection = Projeção
 action-toggle-projection = Alternar projeção
 cmd-desc-toggle-projection = Alterna a vista 3D ativa entre projeção perspectiva e ortogonal. O tamanho do que está no centro da vista se mantém.
-action-line-weights = Mostrar espessuras de linha
+action-line-weights = Espessuras de linha em escala
 cmd-desc-line-weights = Ligado: vistas 2D e folhas desenham cada linha com a espessura de impressão, que engrossa ao aproximar e afina ao afastar, como sai impresso. Desligado: todas as linhas finas, qualquer que seja o zoom. Uma preferência sua, não salva no projeto.
 why-projection-3d = Abra uma vista 3D para alternar sua projeção.
 

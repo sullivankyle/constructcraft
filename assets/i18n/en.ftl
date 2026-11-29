@@ -989,7 +989,7 @@ projection-orthographic = Orthographic
 prop-projection = Projection
 action-toggle-projection = Switch Projection
 cmd-desc-toggle-projection = Switch the active 3D view between perspective and orthographic projection. The size of what is at the center of the view stays the same.
-action-line-weights = Show Line Weights
+action-line-weights = Scaled Line Weights
 cmd-desc-line-weights = On: 2D views and sheets draw each line at its printed weight, so lines get wider as you zoom in and thinner as you zoom out, as they print. Off: every line is drawn thin, whatever the zoom. A preference of yours, not saved in the project.
 why-projection-3d = Open a 3D view to switch its projection.
 

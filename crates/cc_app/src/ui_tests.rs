@@ -9398,7 +9398,7 @@ fn the_view_cube_menu_switches_the_projection_and_orients() {
     assert_eq!(harness.state().look_from, Some(glam::DVec3::Z));
 }
 
-/// *Show Line Weights* (TL) turns the printed line weights of 2D views on
+/// *Scaled Line Weights* (TL) turns the printed line weights of 2D views on
 /// and off: a preference, so it edits nothing in the project; its button
 /// is on the View tab.
 #[test]
