@@ -2987,6 +2987,17 @@ prop-crop = Обрізка
 callout-open = Відкрити вид
 callout-remove = Видалити виноску
 crop-clear = Скинути обрізку
+tx-create-section-reference = Створити опорний розріз
+msg-section-reference-view = Позначки розрізу, що посилаються на креслярський вид, розміщують на планах, планах стелі, розрізах і фасадах.
+msg-section-reference-target = Позначка розрізу може посилатися лише на креслярський вид.
+section-new-view = Новий вид розрізу
+hint-section-reference = Клацніть початок і кінець позначки; її голівки дивляться праворуч від лінії. Кожна позначка посилається на вибраний креслярський вид.
+msg-section-reference-created = Позначку розрізу для { $name } розміщено; двічі клацніть її, щоб відкрити вид.
+section-section-reference = Опорний розріз
+prop-section-reference-target = Посилається на
+prop-section-reference-number = Номер вузла
+prop-section-reference-sheet = Номер аркуша
+section-reference-flip = Перевернути
 ## Site location
 dlg-site-location = Розташування ділянки
 cmd-desc-site-location = Розмістіть проєкт на мапі: адреса, широта, довгота, висота та справжня північ; імпортуйте оточення з OpenStreetMap.

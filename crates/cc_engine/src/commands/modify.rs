@@ -1293,6 +1293,8 @@ fn view_takes(view: &cc_core::View, e: &ElementKind) -> bool {
         ElementKind::LevelMark(_) => {
             matches!(view.kind, V::FloorPlan { .. } | V::CeilingPlan { .. } | V::Elevation { .. } | V::Section { .. })
         }
+        // Not into the drafting view it stands for.
+        ElementKind::SectionReference(r) => view.kind.takes_section_references() && view.id != r.target,
         _ => cc_views::hosts_cad(&view.kind),
     }
 }

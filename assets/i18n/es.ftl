@@ -2986,6 +2986,17 @@ prop-crop = Recorte
 callout-open = Abrir vista
 callout-remove = Quitar llamada
 crop-clear = Quitar recorte
+tx-create-section-reference = Crear sección de referencia
+msg-section-reference-view = Las marcas de sección que hacen referencia a una vista de dibujo van en plantas, plantas de techo, secciones y alzados.
+msg-section-reference-target = Una marca de sección solo puede hacer referencia a una vista de dibujo.
+section-new-view = Nueva vista de sección
+hint-section-reference = Haga clic en el inicio y el final de la marca; sus cabezas miran a la derecha de la línea. Cada marca hace referencia a la vista de dibujo elegida.
+msg-section-reference-created = Marca de sección de { $name } colocada; haga doble clic en ella para abrir la vista.
+section-section-reference = Sección de referencia
+prop-section-reference-target = Hace referencia a
+prop-section-reference-number = Número de detalle
+prop-section-reference-sheet = Número de hoja
+section-reference-flip = Invertir
 ## Site location
 dlg-site-location = Ubicación del terreno
 cmd-desc-site-location = Ubica el proyecto en el mapa: dirección, latitud, longitud, elevación y norte verdadero; trae el entorno de OpenStreetMap.

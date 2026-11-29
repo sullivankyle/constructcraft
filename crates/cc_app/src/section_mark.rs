@@ -1,12 +1,22 @@
 //! Section marks in plans: picked with the Select tool, moved by dragging,
 //! their ends and the pieces of a split line dragged by their handles,
 //! flipped with Space. Every change goes through `view_set`.
+//!
+//! Section marks that stand for a drafting view (see
+//! `cc_core::section_ref`) are drawn by the Section tool when its options
+//! name a drafting view, in plans, sections and elevations
+//! (`section_reference_create`); they are elements of their view, picked,
+//! moved and deleted as such, and a double click opens their drafting view.
 
 use crate::paint::{HIGHLIGHT, PREVIEW, Xf};
 use crate::state::AppState;
 use crate::t;
+use crate::table::{readonly_row, row, section};
 use crate::tools::Drag;
-use cc_core::{ViewId, ViewKind};
+use cc_core::section_ref::SectionReference;
+use cc_core::{ElementId, ElementKind, View, ViewCategory, ViewId, ViewKind};
+use cc_engine::Ref;
+use cc_engine::commands::section_ref::SectionReferenceCreate;
 use cc_views::{Drawing2D, SectionHandle};
 use egui::{Color32, Painter, Pos2, Response, Stroke, Ui};
 use glam::DVec2;
@@ -61,7 +71,11 @@ pub fn open(resp: &Response, state: &mut AppState, xf: &Xf, drawing: &Drawing2D)
     }
     let Some(p) = resp.hover_pos().map(|p| xf.to_world(p)) else { return false };
     let tol = 5.0 / xf.scale.max(1e-9);
-    let view = drawing.section_at(p, tol).map(|h| h.view).or_else(|| drawing.mark_at(p).map(|m| m.view));
+    let view = drawing
+        .section_at(p, tol)
+        .map(|h| h.view)
+        .or_else(|| drawing.section_reference_at(p, tol).map(|h| h.view))
+        .or_else(|| drawing.mark_at(p).map(|m| m.view));
     let Some(view) = view.filter(|v| state.project().view(*v).is_some()) else { return false };
     state.interaction.drag = None;
     state.open_view(view);
@@ -245,4 +259,130 @@ pub fn set_split(state: &mut AppState, view: ViewId, split: bool) {
             *segments = split.then_some([quarter, quarter]);
         }
     });
+}
+
+/// The drafting view the Section tool's marks stand for, if its options
+/// name one that still is.
+pub fn reference_target(state: &AppState) -> Option<ViewId> {
+    state.section_reference.filter(|v| state.project().view(*v).is_some_and(View::is_drafting))
+}
+
+/// The Section tool's options: a new section view (a live cut of the
+/// model) or a drafting view its marks stand for.
+pub fn options(ui: &mut Ui, state: &mut AppState) {
+    let drafting: Vec<(ViewId, String)> =
+        state.project().views_of(ViewCategory::Drafting).map(|v| (v.id, v.name.clone())).collect();
+    let mut target = reference_target(state);
+    ui.label(t!("callout-shows"));
+    let current = target.and_then(|d| drafting.iter().find(|(id, _)| *id == d)).map(|(_, n)| n.clone());
+    egui::ComboBox::from_id_salt("section-target")
+        .selected_text(current.unwrap_or_else(|| t!("section-new-view")))
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut target, None, t!("section-new-view"));
+            for (id, name) in &drafting {
+                ui.selectable_value(&mut target, Some(*id), name);
+            }
+        });
+    if target != state.section_reference {
+        state.interaction.anchor = None;
+    }
+    state.section_reference = target;
+    let hint = if target.is_some() { t!("hint-section-reference") } else { t!("msg-section-hint") };
+    ui.label(crate::theme::muted(hint));
+}
+
+/// The Section tool when its marks stand for a drafting view, in a plan, a
+/// section or an elevation: two clicks give the ends of the line (snapped
+/// in plans, rounded to the zoom elsewhere), the heads looking to its
+/// right; the mark made is selected and the tool stays on for the next.
+pub fn reference_tool(ui: &Ui, resp: &Response, painter: &Painter, state: &mut AppState, view: &View, xf: &Xf) {
+    let Some(target) = reference_target(state) else { return };
+    let Some(raw) = resp.hover_pos().map(|p| xf.to_world(p)) else { return };
+    let anchor = state.interaction.anchor;
+    let p = if view.is_plan() {
+        let shift = ui.input(|i| i.modifiers.shift);
+        let s = crate::tools::snap_at(state, view.level(), raw, anchor, &[], xf.scale, shift);
+        crate::tools::draw_snap(painter, xf, s);
+        s.point
+    } else {
+        let step = crate::tools::round_step(xf.scale);
+        (raw / step).round() * step
+    };
+    if let Some(a) = anchor {
+        let stroke = Stroke::new(1.5, PREVIEW);
+        painter.line_segment([xf.to_screen(a), xf.to_screen(p)], stroke);
+        let look = -(p - a).normalize_or_zero().perp();
+        let mid = (a + p) * 0.5;
+        painter.arrow(xf.to_screen(mid), (xf.to_screen(mid + look) - xf.to_screen(mid)).normalized() * 30.0, stroke);
+    }
+    if !resp.clicked() {
+        return;
+    }
+    let Some(a) = anchor else {
+        state.interaction.anchor = Some(p);
+        return;
+    };
+    if a.distance(p) <= 0.1 {
+        return;
+    }
+    state.interaction.anchor = None;
+    let command = SectionReferenceCreate {
+        view: Ref::Id(view.id.0),
+        target: Ref::Id(target.0),
+        start: a.to_array(),
+        end: p.to_array(),
+        type_ref: None,
+    };
+    if crate::tools::run_create(state, command).is_some() {
+        state.section_selection = None;
+        let name = state.project().view(target).map(|v| v.name.clone()).unwrap_or_default();
+        state.message = t!("msg-section-reference-created", "name" => name);
+    }
+}
+
+/// A mark standing for a drafting view in the properties palette: its
+/// view, the drafting view it stands for (another one picked from the
+/// list), what its heads read, and buttons to flip it and open its view.
+pub fn reference_props(ui: &mut Ui, state: &mut AppState, id: ElementId, r: &SectionReference) {
+    let p = state.project();
+    let view_name = p.view(r.view).map(|v| v.name.clone()).unwrap_or_default();
+    let drafting: Vec<(ViewId, String)> = p.views_of(ViewCategory::Drafting).map(|v| (v.id, v.name.clone())).collect();
+    let labels = p.view(r.target).map(|v| cc_views::section_labels(p, v));
+    let mut target = r.target;
+    let (mut flip, mut open) = (false, false);
+    section(ui, "section-reference", t!("section-section-reference"), |ui| {
+        readonly_row(ui, &t!("prop-view"), view_name);
+        row(ui, &t!("prop-section-reference-target"), |ui| {
+            let current = drafting.iter().find(|(v, _)| *v == target).map(|(_, n)| n.clone()).unwrap_or_default();
+            let combo = egui::ComboBox::from_id_salt(("section-reference-target", id.0)).selected_text(current);
+            combo.show_ui(ui, |ui| {
+                for (v, name) in &drafting {
+                    ui.selectable_value(&mut target, *v, name);
+                }
+            });
+        });
+        if let Some((number, sheet)) = labels {
+            readonly_row(ui, &t!("prop-section-reference-number"), number);
+            readonly_row(ui, &t!("prop-section-reference-sheet"), sheet);
+        }
+        flip = row(ui, "", |ui| ui.button(t!("section-reference-flip")).clicked());
+        open = row(ui, "", |ui| ui.button(t!("callout-open")).clicked());
+    });
+    if target != r.target {
+        crate::engine_edit::element(state, id, None, |e| {
+            if let ElementKind::SectionReference(x) = &mut e.kind {
+                x.target = target;
+            }
+        });
+    }
+    if flip {
+        crate::engine_edit::element(state, id, None, |e| {
+            if let ElementKind::SectionReference(x) = &mut e.kind {
+                *x = x.flipped();
+            }
+        });
+    }
+    if open && state.project().view(target).is_some_and(View::is_drafting) {
+        state.open_view(target);
+    }
 }

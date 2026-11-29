@@ -506,6 +506,8 @@ registry![
         callout::CalloutCreate,
         callout::CalloutRemove,
         callout::CalloutsList,
+        section_ref::SectionReferenceCreate,
+        section_ref::SectionReferencesList,
         sun::SunPosition,
         sun::SunFrames,
         sun::SunPresetsList,

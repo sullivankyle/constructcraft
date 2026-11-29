@@ -2986,6 +2986,17 @@ prop-crop = 裁剪
 callout-open = 開啟視圖
 callout-remove = 移除索引
 crop-clear = 清除裁剪
+tx-create-section-reference = 建立參考剖面
+msg-section-reference-view = 參考繪圖視圖的剖面標記可放在平面圖、天花板平面圖、剖面與立面中。
+msg-section-reference-target = 剖面標記只能參考繪圖視圖。
+section-new-view = 新剖面視圖
+hint-section-reference = 按一下標記的起點與終點；標頭朝向線的右側。每個標記都參考所選的繪圖視圖。
+msg-section-reference-created = 已放置 { $name } 的剖面標記；按兩下即可開啟視圖。
+section-section-reference = 參考剖面
+prop-section-reference-target = 參考
+prop-section-reference-number = 詳圖編號
+prop-section-reference-sheet = 圖紙編號
+section-reference-flip = 反轉
 ## Site location
 dlg-site-location = 基地位置
 cmd-desc-site-location = 在地圖上定位專案：地址、緯度、經度、高程與真北；從 OpenStreetMap 帶入周邊環境。

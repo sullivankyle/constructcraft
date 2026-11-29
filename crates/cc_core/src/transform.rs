@@ -206,6 +206,15 @@ impl Element {
             ElementKind::CadImport(c) => c.transform(t),
             ElementKind::DetailLine(l) => l.curve.transform(t),
             ElementKind::DetailComponent(c) => c.transform(t),
+            ElementKind::SectionReference(r) => {
+                p(&mut r.start);
+                p(&mut r.end);
+                // The heads look to the right of the line: a mirror swaps its ends
+                // so they look to the mirrored side.
+                if t.mirror {
+                    *r = r.flipped();
+                }
+            }
             ElementKind::FilledRegion(r) | ElementKind::MaskingRegion(r) => r.points_mut().for_each(p),
             ElementKind::Mass(m) => {
                 m.outline.iter_mut().chain(m.top.iter_mut().flatten()).for_each(p);
@@ -494,6 +503,7 @@ impl crate::Project {
                         .is_some_and(|r| matches!(r.kind, ElementKind::Rebar(_) | ElementKind::ShapedRebar(_)))
             }
             ElementKind::DetailComponent(c) => self.view(c.view).is_some(),
+            ElementKind::SectionReference(r) => self.section_reference_fits(r),
             ElementKind::CadImport(c) => self.view(c.view).is_some(),
             ElementKind::DetailLine(l) => self.view(l.view).is_some(),
             ElementKind::FilledRegion(r) | ElementKind::MaskingRegion(r) => self.view(r.view).is_some(),

@@ -238,6 +238,11 @@ pub struct Drawing2D {
     pub overlay: usize,
     /// The marks of sections in a plan: picked, moved and flipped there.
     pub sections: Vec<SectionHandle>,
+    /// The section marks in the view that stand for drafting views (see
+    /// [`cc_core::section_ref`]), each with that view as its `view`: a
+    /// double click opens it (the marks are elements of the view, picked
+    /// and moved as such).
+    pub section_references: Vec<SectionHandle>,
     /// The marks of callouts drawn in the view: picked, moved and resized there.
     pub callouts: Vec<crate::callout::CalloutHandle>,
     /// The markers of elevations in a plan: picked and moved there.
@@ -434,6 +439,11 @@ impl Drawing2D {
     /// The section mark at `p` (the last drawn on top), if any.
     pub fn section_at(&self, p: DVec2, tol: f64) -> Option<&SectionHandle> {
         self.sections.iter().rev().find(|s| s.hits(p, tol))
+    }
+
+    /// The mark standing for a drafting view at `p` (the last drawn on top), if any.
+    pub fn section_reference_at(&self, p: DVec2, tol: f64) -> Option<&SectionHandle> {
+        self.section_references.iter().rev().find(|s| s.hits(p, tol))
     }
 
     /// The callout mark at `p` (the last drawn on top), if any.

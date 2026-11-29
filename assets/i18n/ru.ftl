@@ -2986,6 +2986,17 @@ prop-crop = Область обрезки
 callout-open = Открыть вид
 callout-remove = Удалить выносной элемент
 crop-clear = Сбросить обрезку
+tx-create-section-reference = Создать опорный разрез
+msg-section-reference-view = Обозначения разреза, ссылающиеся на чертёжный вид, размещаются на планах, планах потолка, разрезах и фасадах.
+msg-section-reference-target = Обозначение разреза может ссылаться только на чертёжный вид.
+section-new-view = Новый вид разреза
+hint-section-reference = Щёлкните начало и конец обозначения; его головки смотрят вправо от линии. Каждое обозначение ссылается на выбранный чертёжный вид.
+msg-section-reference-created = Обозначение разреза для { $name } размещено; дважды щёлкните его, чтобы открыть вид.
+section-section-reference = Опорный разрез
+prop-section-reference-target = Ссылается на
+prop-section-reference-number = Номер узла
+prop-section-reference-sheet = Номер листа
+section-reference-flip = Развернуть
 ## Site location
 dlg-site-location = Расположение участка
 cmd-desc-site-location = Поместить проект на карту: адрес, широта, долгота, отметка и истинный север; загрузить окружение из OpenStreetMap.

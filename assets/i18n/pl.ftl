@@ -2986,6 +2986,17 @@ prop-crop = Kadrowanie
 callout-open = Otwórz widok
 callout-remove = Usuń odnośnik
 crop-clear = Usuń kadrowanie
+tx-create-section-reference = Utwórz przekrój odniesienia
+msg-section-reference-view = Znaczniki przekroju odwołujące się do widoku kreślarskiego umieszcza się w rzutach, rzutach sufitu, przekrojach i elewacjach.
+msg-section-reference-target = Znacznik przekroju może odwoływać się tylko do widoku kreślarskiego.
+section-new-view = Nowy widok przekroju
+hint-section-reference = Kliknij początek i koniec znacznika; jego głowice patrzą w prawo od linii. Każdy znacznik odwołuje się do wybranego widoku kreślarskiego.
+msg-section-reference-created = Umieszczono znacznik przekroju dla { $name }; kliknij go dwukrotnie, aby otworzyć widok.
+section-section-reference = Przekrój odniesienia
+prop-section-reference-target = Odwołuje się do
+prop-section-reference-number = Numer detalu
+prop-section-reference-sheet = Numer arkusza
+section-reference-flip = Odwróć
 ## Site location
 dlg-site-location = Lokalizacja działki
 cmd-desc-site-location = Umieść projekt na mapie: adres, szerokość, długość, wysokość i północ geograficzna; wczytaj otoczenie z OpenStreetMap.

@@ -97,6 +97,7 @@ fn element_is_valid(e: &Element) -> bool {
         ElementKind::CadImport(c) => c.is_valid(),
         ElementKind::DetailLine(l) => l.is_valid(),
         ElementKind::DetailComponent(c) => c.is_valid(),
+        ElementKind::SectionReference(r) => r.is_valid(),
         ElementKind::FilledRegion(r) | ElementKind::MaskingRegion(r) => r.is_valid(),
         ElementKind::Mass(m) => m.is_valid(),
         ElementKind::Sweep(s) => s.is_valid(),
@@ -498,6 +499,12 @@ impl Project {
                         ElementKind::CadImport(c) => self.view(c.view).is_some(),
                         ElementKind::DetailLine(l) => self.view(l.view).is_some(),
                         ElementKind::DetailComponent(c) => self.view(c.view).is_some(),
+                        // A reference mark needs a view that holds it and a drafting view to stand for.
+                        ElementKind::SectionReference(r) => {
+                            let section = crate::view_mark::MarkKind::Section;
+                            self.section_reference_fits(r)
+                                && crate::view_mark::is_mark_type_of(self.element_type(e.type_id), section)
+                        }
                         ElementKind::FilledRegion(r) | ElementKind::MaskingRegion(r) => self.view(r.view).is_some(),
                         ElementKind::Pad(p) => {
                             self.element(p.host).is_some_and(|t| matches!(t.kind, ElementKind::Topography(_)))

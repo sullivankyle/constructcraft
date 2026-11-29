@@ -2986,6 +2986,17 @@ prop-crop = Cadrage
 callout-open = Ouvrir la vue
 callout-remove = Supprimer le renvoi
 crop-clear = Supprimer le cadrage
+tx-create-section-reference = Créer une coupe de référence
+msg-section-reference-view = Les repères de coupe qui renvoient à une vue de dessin se placent dans les plans, plans de plafond, coupes et élévations.
+msg-section-reference-target = Un repère de coupe ne peut renvoyer qu'à une vue de dessin.
+section-new-view = Nouvelle vue de coupe
+hint-section-reference = Cliquez le début et la fin du repère ; ses têtes regardent à droite de la ligne. Chaque repère renvoie à la vue de dessin choisie.
+msg-section-reference-created = Repère de coupe de { $name } placé ; double-cliquez dessus pour ouvrir la vue.
+section-section-reference = Coupe de référence
+prop-section-reference-target = Renvoie à
+prop-section-reference-number = Numéro du détail
+prop-section-reference-sheet = Numéro de la feuille
+section-reference-flip = Inverser
 ## Site location
 dlg-site-location = Localisation du site
 cmd-desc-site-location = Place le projet sur la carte : adresse, latitude, longitude, altitude et nord géographique ; importe les environs depuis OpenStreetMap.

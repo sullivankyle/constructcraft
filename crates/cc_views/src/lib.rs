@@ -54,7 +54,7 @@ pub use drawing::{
 };
 pub use drawing_index::DrawingIndex;
 pub use legend::legend;
-pub use plan::{is_structural, plan, plan_of, section_pieces};
+pub use plan::{is_structural, plan, plan_of, section_labels, section_pieces};
 pub use projected::{Frame, Look, axonometric, elevation, section, view_frame};
 pub use schedule::{Cell, Row, Table, field_value, schedule, schedule_where, to_csv, totaled_by_default};
 pub use shadow::{Catch as ShadowCatch, Indoors, Shadows, Skip as ShadowSkip, Storey};
@@ -233,6 +233,8 @@ pub fn generate_temporary(
     level_marks::level_marks(&mut d, project, view);
     bar_tags::bar_tags(&mut d, project, geom, view);
     callout::marks(&mut d, project, view);
+    // Section marks standing for drafting views, elements of the view.
+    plan::section_references(&mut d, project, view);
     graphics::apply(&mut d, &mut resolver, view.scale);
     underlay(&mut d, project, geom, view);
     if let Some(rect) = crop.filter(|r| r.is_valid() && view.kind.croppable()) {

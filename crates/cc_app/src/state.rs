@@ -340,6 +340,9 @@ pub struct AppState {
     pub detail_component: crate::detail_component_ui::PlaceOptions,
     /// Options of the Callout tool (scale, drafting view pointed to).
     pub callout: crate::callout_ui::CalloutOptions,
+    /// The drafting view the Section tool's marks stand for (`None`: it
+    /// makes section views that cut the model; see [`crate::section_mark`]).
+    pub section_reference: Option<ViewId>,
     /// The Interior Elevation tool makes a view per wall of the space
     /// instead of four directions (see [`crate::interior_ui`]).
     pub interior_walls: bool,
@@ -442,6 +445,7 @@ impl AppState {
             detail_draw: None,
             detail_component: Default::default(),
             callout: Default::default(),
+            section_reference: None,
             interior_walls: false,
         }
     }

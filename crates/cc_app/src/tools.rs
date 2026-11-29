@@ -1823,6 +1823,12 @@ pub fn handle(
             };
             crate::run_section_ui::tool(ui, resp, painter, state, view, *type_id, run, xf, drawing);
         }
+        // The Section tool's marks standing for a drafting view go in plans, sections and elevations.
+        (Tool::Section, _)
+            if view.kind.takes_section_references() && crate::section_mark::reference_target(state).is_some() =>
+        {
+            crate::section_mark::reference_tool(ui, resp, painter, state, view, xf);
+        }
         (_, None) | (_, Some(_)) if !is_plan => {
             if resp.clicked() {
                 state.message = t!("msg-plan-only");

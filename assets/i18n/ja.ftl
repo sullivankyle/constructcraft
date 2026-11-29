@@ -2986,6 +2986,17 @@ prop-crop = トリミング
 callout-open = ビューを開く
 callout-remove = コールアウトを削除
 crop-clear = トリミングを解除
+tx-create-section-reference = 参照断面を作成
+msg-section-reference-view = 製図ビューを参照する断面記号は、平面図、天井伏図、断面図、立面図に配置します。
+msg-section-reference-target = 断面記号が参照できるのは製図ビューだけです。
+section-new-view = 新しい断面ビュー
+hint-section-reference = 記号の始点と終点をクリックします。ヘッドは線の右側を向きます。どの記号も選んだ製図ビューを参照します。
+msg-section-reference-created = { $name } の断面記号を配置しました。ダブルクリックするとビューが開きます。
+section-section-reference = 参照断面
+prop-section-reference-target = 参照先
+prop-section-reference-number = 詳細番号
+prop-section-reference-sheet = シート番号
+section-reference-flip = 反転
 ## Site location
 dlg-site-location = 敷地の位置
 cmd-desc-site-location = プロジェクトを地図上に配置します：住所、緯度、経度、標高、真北。OpenStreetMap から周辺環境を取り込みます。

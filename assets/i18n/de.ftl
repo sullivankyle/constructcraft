@@ -2986,6 +2986,17 @@ prop-crop = Zuschnitt
 callout-open = Ansicht öffnen
 callout-remove = Verweis entfernen
 crop-clear = Zuschnitt entfernen
+tx-create-section-reference = Referenzschnitt erstellen
+msg-section-reference-view = Schnittmarken, die auf eine Zeichenansicht verweisen, gehören in Grundrisse, Deckenpläne, Schnitte und Ansichten.
+msg-section-reference-target = Eine Schnittmarke kann nur auf eine Zeichenansicht verweisen.
+section-new-view = Neue Schnittansicht
+hint-section-reference = Klicken Sie Anfang und Ende der Marke; ihre Köpfe schauen nach rechts von der Linie. Jede Marke verweist auf die gewählte Zeichenansicht.
+msg-section-reference-created = Schnittmarke für { $name } gesetzt; doppelklicken Sie darauf, um die Ansicht zu öffnen.
+section-section-reference = Referenzschnitt
+prop-section-reference-target = Verweist auf
+prop-section-reference-number = Detailnummer
+prop-section-reference-sheet = Blattnummer
+section-reference-flip = Umkehren
 ## Site location
 dlg-site-location = Standort
 cmd-desc-site-location = Das Projekt auf der Karte verorten: Adresse, Breite, Länge, Höhe und geografisch Nord; die Umgebung aus OpenStreetMap übernehmen.

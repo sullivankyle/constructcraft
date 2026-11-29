@@ -24,7 +24,7 @@ fn kind(name: &str) -> Result<MarkKind> {
 }
 
 /// A view mark type of `kind`, by id or name.
-fn mark_type(p: &Project, kind: MarkKind, r: &Ref) -> Result<ElementTypeId> {
+pub(crate) fn mark_type(p: &Project, kind: MarkKind, r: &Ref) -> Result<ElementTypeId> {
     let id = match r {
         Ref::Name(n) => {
             let found: Vec<_> = p.mark_types_of(kind).filter(|t| t.name.trim() == n.trim()).map(|t| t.id).collect();

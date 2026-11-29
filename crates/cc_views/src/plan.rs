@@ -1352,16 +1352,44 @@ pub(crate) fn section_marks(d: &mut Drawing2D, project: &Project, scale: u32) {
             && let Some(style) = project.mark_style(v)
         {
             let fields = MarkFields::of(project, v);
-            let handle = section_mark(d, project, (start, end), (depth, segments), scale, (&style, &fields));
+            let handle = section_mark(d, project, (start, end), (Some(depth), segments), scale, (&style, &fields));
             d.sections.push(crate::SectionHandle { view: v.id, ..handle });
         }
+    }
+}
+
+/// The section marks in `view` that stand for drafting views (see
+/// [`cc_core::section_ref`]): drawn as their section mark type says, with
+/// the drafting view's number and sheet in the heads and no far extent,
+/// every primitive belonging to the mark's element (picked, moved and
+/// hidden as an element of the view), each listed in
+/// `d.section_references` with the drafting view to open.
+pub(crate) fn section_references(d: &mut Drawing2D, project: &Project, view: &cc_core::View) {
+    for (id, r) in project.section_references_in(view.id) {
+        let Some(target) = project.view(r.target) else { continue };
+        let style = match project.element(id).and_then(|e| project.element_type(e.type_id)).map(|t| &t.data) {
+            Some(cc_core::TypeData::ViewMark { kind: cc_core::view_mark::MarkKind::Section, style }) => style.clone(),
+            _ => cc_core::view_mark::MarkKind::Section.default_style(),
+        };
+        let fields = MarkFields::of(project, target);
+        let first = d.prims.len();
+        let handle = section_mark(d, project, (r.start, r.end), (None, None), view.scale, (&style, &fields));
+        for prim in d.prims.iter_mut().skip(first) {
+            match prim {
+                crate::Prim::Line { element, .. }
+                | crate::Prim::Fill { element, .. }
+                | crate::Prim::Text { element, .. }
+                | crate::Prim::Image { element, .. } => *element = Some(id),
+            }
+        }
+        d.section_references.push(crate::SectionHandle { view: r.target, ..handle });
     }
 }
 
 /// What a section head shows: the drawing's number on its sheet and the
 /// sheet's number, or, while the section is on no sheet, the last word of
 /// its name (its letter, as in "Section A") over a dash.
-pub(crate) fn section_labels(project: &Project, view: &cc_core::View) -> (String, String) {
+pub fn section_labels(project: &Project, view: &cc_core::View) -> (String, String) {
     for sheet in project.views.values() {
         if let ViewKind::Sheet { number, viewports, .. } = &sheet.kind
             && let Some(i) = viewports.iter().position(|vp| vp.view == view.id)
@@ -1403,7 +1431,8 @@ pub fn section_pieces(start: DVec2, end: DVec2, segments: Option<[f64; 2]>, head
 /// by a horizontal line, the drawing number above it and the sheet number
 /// below, on a filled triangle pointing where the section looks; between
 /// the heads an extra-wide dash-dot line (split with `segments`), and the
-/// far extent dashed. Sizes are on paper at 1:`scale`. That is the default
+/// far extent dashed at `depth` (none for a mark standing for a drafting
+/// view). Sizes are on paper at 1:`scale`. That is the default
 /// style ([`cc_core::view_mark::MarkKind::default_style`]); a mark type's
 /// `style` changes the heads, their texts (`fields`), the ends with one,
 /// the arrow, the line's weight and the color.
@@ -1411,7 +1440,7 @@ fn section_mark(
     d: &mut Drawing2D,
     project: &Project,
     (start, end): (DVec2, DVec2),
-    (depth, segments): (f64, Option<[f64; 2]>),
+    (depth, segments): (Option<f64>, Option<[f64; 2]>),
     scale: u32,
     (style, fields): (&MarkStyle, &MarkFields),
 ) -> crate::SectionHandle {
@@ -1431,7 +1460,9 @@ fn section_mark(
         }
     }
     // Far clip extent, dashed.
-    d.line(start + look * depth, end + look * depth, LineStyle::Hidden, None);
+    if let Some(depth) = depth {
+        d.line(start + look * depth, end + look * depth, LineStyle::Hidden, None);
+    }
     crate::SectionHandle { view: cc_core::ViewId(0), start, end, segments, pieces, radius: r, head: half_base }
 }
 

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Reference sections: a section mark that stands for an existing drafting view (a typical 2D detail) instead of cutting the model. In the Section tool's options pick a drafting view under *Shows*, then click the two ends of the mark in a plan, ceiling plan, section or elevation. Its heads show the drafting view's detail and sheet numbers, a double-click opens the drafting view, and any number of marks, in one view or several, can reference the same drafting view. A mark is an element of its view: it is selected, moved, copied and deleted like one, its properties change the drafting view it references or flip it, and its type is a section mark type. Deleting its view deletes it, deleting the drafting view deletes every mark that references it, and marks left dangling in a file are removed when it opens. New commands `section_reference_create` and `section_references_list`.
 - Russian unit symbols such as `мм`, `м²` and `м³` in the interface, drawings and exports. Length fields accept both Latin and Cyrillic unit suffixes.
 
 ### Changed
