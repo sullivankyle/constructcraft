@@ -47,13 +47,14 @@ pub const MAX_EXTENSIONS: usize = 16;
 const MAX_EXTENSION: usize = 16;
 
 /// The `ui` hints of command parameters and the JSON type each needs.
-pub const PARAM_UI: [(&str, &str); 10] = [
+pub const PARAM_UI: [(&str, &str); 11] = [
     ("length", "number"),
     ("element", "integer"),
     ("elements", "array"),
     ("point", "array"),
     ("level", "integer"),
     ("view", "integer"),
+    ("views", "array"),
     ("type", "integer"),
     ("material", "string"),
     ("save_path", "string"),
@@ -66,6 +67,10 @@ pub const PATH_UI: [&str; 2] = ["save_path", "open_path"];
 
 /// The `ui` hints that may carry a `category`.
 const UI_WITH_CATEGORY: [&str; 3] = ["element", "elements", "type"];
+
+/// The `checked` values of a `views` parameter: which rows its checklist
+/// starts with checked.
+pub const VIEWS_CHECKED: [&str; 2] = ["all", "none"];
 
 /// A `[[buttons]]` entry of the manifest, as written.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -461,8 +466,10 @@ pub fn settings_json(settings: &[Setting], values: &Map<String, Value>) -> Value
 
 /// Check the UI hints of a command's parameters (`params.properties.*`):
 /// `ui` (one of [`PARAM_UI`], with its JSON type), `category` (with
-/// `element`, `elements` or `type`), `enum_labels` (as many strings as
-/// `enum`) and `title` (a string).
+/// `element`, `elements` or `type`, an element category; with `views`, a
+/// view kind of [`VIEW_KINDS`]), `checked` (with `views`, one of
+/// [`VIEWS_CHECKED`]), `enum_labels` (as many strings as `enum`) and
+/// `title` (a string).
 pub(crate) fn check_param_hints(schema: &Value) -> Result<(), String> {
     let Some(properties) = schema.get("properties").and_then(Value::as_object) else { return Ok(()) };
     for (name, prop) in properties {
@@ -485,15 +492,26 @@ pub(crate) fn check_param_hints(schema: &Value) -> Result<(), String> {
         };
         match prop.get("category") {
             None => {}
+            Some(Value::String(c)) if ui == Some("views") => {
+                if !VIEW_KINDS.contains(&c.as_str()) {
+                    return Err(err(format!("unknown view kind \"{c}\" ({})", VIEW_KINDS.join(", "))));
+                }
+            }
             Some(Value::String(c)) if ui.is_some_and(|u| UI_WITH_CATEGORY.contains(&u)) => {
                 if category_name(c).is_none() {
                     return Err(err(format!("unknown category \"{c}\" (see categories_list)")));
                 }
             }
             Some(Value::String(_)) => {
-                return Err(err("category needs ui \"element\", \"elements\" or \"type\"".into()));
+                return Err(err("category needs ui \"element\", \"elements\", \"type\" or \"views\"".into()));
             }
             Some(_) => return Err(err("category must be a string".into())),
+        }
+        match prop.get("checked") {
+            None => {}
+            Some(_) if ui != Some("views") => return Err(err("checked needs ui \"views\"".into())),
+            Some(Value::String(c)) if VIEWS_CHECKED.contains(&c.as_str()) => {}
+            Some(_) => return Err(err(format!("checked: {}", VIEWS_CHECKED.join(" or ")))),
         }
         if let Some(labels) = prop.get("enum_labels") {
             let Some(options) = prop.get("enum").and_then(Value::as_array) else {

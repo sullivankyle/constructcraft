@@ -3653,3 +3653,30 @@ fn component_create_starts_from_a_kind() {
     let both = json!({"name": "X", "kind": "Door", "def": plain["params"]["def"]});
     assert_eq!(fails(&mut s, "component_create", both), ErrorCode::InvalidArguments);
 }
+
+/// `clock_now` reads the computer's clock: its local date and time, with the
+/// UTC offset, and UTC, without changing the document.
+#[test]
+fn clock_now_reads_the_local_date_and_time() {
+    let mut s = Session::default();
+    let depth = s.doc.undo_depth();
+    let now = run(&mut s, "clock_now", json!({}));
+    let text = |key: &str| now[key].as_str().unwrap_or_else(|| panic!("no {key} in {now}")).to_string();
+    let digits = |t: &str, at: &[usize]| at.iter().all(|i| t.as_bytes().get(*i).is_some_and(u8::is_ascii_digit));
+    let (iso, utc, date, time, offset) = (text("iso"), text("utc"), text("date"), text("time"), text("offset"));
+    // 2026-11-28T16:45:00-08:00
+    assert_eq!(iso.len(), 25, "{iso}");
+    assert!(digits(&iso, &[0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18, 20, 21, 23, 24]), "{iso}");
+    assert_eq!(&iso[..10], date, "the local date");
+    assert_eq!(&iso[11..16], time, "the local time");
+    assert_eq!(&iso[19..], offset);
+    assert!(matches!(&offset[..1], "+" | "-"), "{offset}");
+    // 2026-11-29T00:45:00Z
+    assert_eq!(utc.len(), 20, "{utc}");
+    assert!(utc.ends_with('Z') && digits(&utc, &[0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18]), "{utc}");
+    assert!(now["second"].as_u64().is_some_and(|sec| sec < 60), "{now}");
+    assert!(now["unix"].as_i64().is_some_and(|t| t > 1_700_000_000), "{now}");
+    assert!(now["zone"].is_string() || now["zone"].is_null(), "{now}");
+    assert_eq!(s.doc.undo_depth(), depth, "reading the clock changes nothing");
+    assert_eq!(fails(&mut s, "clock_now", json!({"zone": "UTC"})), ErrorCode::InvalidArguments);
+}

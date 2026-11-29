@@ -481,11 +481,16 @@ ccad.command { name = "c", params = { properties = {
   g = { type = "integer", ui = "type", category = "wall" },
   h = { type = "string", ui = "material", title = "Material" },
   i = { type = "string", enum = { "x", "y" }, enum_labels = { "X", "Y" } },
+  j = { type = "array", ui = "views", category = "sheet", checked = "all", items = { type = "integer" } },
+  k = { type = "array", ui = "views" },
 } }, run = function() return true end }
 "#;
     let p = load(&plugin("hints-ok", 2, "", ok, &[])).unwrap();
     let info = p.commands().next().unwrap();
     assert_eq!(info.input_schema["properties"]["b"]["category"], "door", "hints pass through");
+    let views = &info.input_schema["properties"]["j"];
+    assert_eq!(views["ui"], "views");
+    assert_eq!((views["category"].as_str(), views["checked"].as_str()), (Some("sheet"), Some("all")));
     assert_eq!(info.kind, CommandKind::Edit);
 
     let bad: &[(&str, &str, &str)] = &[
@@ -505,6 +510,12 @@ ccad.command { name = "c", params = { properties = {
         ("labels-alone", "{ type = \"string\", enum_labels = { \"A\" } }", "enum_labels needs enum"),
         ("labels-count", "{ type = \"string\", enum = { \"a\", \"b\" }, enum_labels = { \"A\" } }", "2 strings"),
         ("title", "{ type = \"string\", title = 3 }", "title must be a string"),
+        ("views", "{ type = \"integer\", ui = \"views\" }", "needs type \"array\""),
+        ("views-kind", "{ type = \"array\", ui = \"views\", category = \"wall\" }", "unknown view kind"),
+        ("views-checked", "{ type = \"array\", ui = \"views\", checked = \"some\" }", "checked: all or none"),
+        ("views-checked-bool", "{ type = \"array\", ui = \"views\", checked = true }", "checked: all or none"),
+        ("checked-alone", "{ type = \"array\", ui = \"elements\", checked = \"all\" }", "checked needs"),
+        ("sheet-on-element", "{ type = \"integer\", ui = \"element\", category = \"sheet\" }", "unknown category"),
     ];
     for (name, prop, expected) in bad {
         let main = format!(

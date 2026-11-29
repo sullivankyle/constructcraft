@@ -3412,11 +3412,29 @@ ccad.command {
       k_type = { type = "integer", ui = "type", category = "wall" },
       l_material = { type = "string", ui = "material" },
       m_extra = { type = "object", default = { a = 1 } },
+      n_sheets = { type = "array", ui = "views", category = "sheet", checked = "all" },
     },
     required = { "a_length", "b_count", "c_flag", "d_side", "e_name", "f_wall", "g_walls", "h_at", "i_level",
-      "j_view", "k_type", "l_material", "m_extra" },
+      "j_view", "k_type", "l_material", "m_extra", "n_sheets" },
   },
   run = function() end,
+}
+
+ccad.command {
+  name = "print_sheets",
+  title = "Print sheets",
+  kind = "query",
+  params = {
+    properties = {
+      sheets = { type = "array", ui = "views", category = "sheet", checked = "all", title = "Sheets" },
+    },
+    required = { "sheets" },
+  },
+  run = function(args)
+    local ids = {}
+    for _, id in ipairs(args.sheets) do ids[#ids + 1] = tostring(id) end
+    print("sheets " .. table.concat(ids, ","))
+  end,
 }
 
 ccad.command { name = "noop", title = "Do nothing", run = function() end }
@@ -4102,6 +4120,77 @@ fn plugin_form_errors_and_commands_without_parameters() {
     harness.run();
     assert!(harness.state().dialogs.plugin_form.as_ref().unwrap().shows_result());
     assert!(harness.query_by_label_contains(&format!("\"walls\": {count}")).is_some());
+}
+
+/// A views checklist lists the project's sheets when the form opens, as
+/// "number – name" by number (A2 before A10), all checked as the command
+/// asks. Check None, then two rows' checkboxes: Run sends those two ids.
+/// Select All and Space check every row, Space again unchecks them; a
+/// click and a Ctrl+click select two rows, which Space checks.
+#[test]
+fn plugin_form_checks_sheets_in_a_list() {
+    use serde_json::json;
+    let mut state = state_with_plugins(form_plugins_folder("sheets"));
+    let sheet = |s: &mut AppState, number: &str, name: &str| {
+        let id = s.session.execute("view_create", json!({"kind": "sheet", "name": name})).unwrap()["id"].as_u64();
+        let id = id.unwrap();
+        s.session.execute("sheet_set", json!({"sheet": id, "number": number})).unwrap();
+        id
+    };
+    let a10 = sheet(&mut state, "A10", "Details");
+    let a2 = sheet(&mut state, "A2", "Plans");
+    let a1 = sheet(&mut state, "A1", "Cover");
+    let sheets = state.project().views.values().filter(|v| matches!(v.kind, cc_core::ViewKind::Sheet { .. })).count();
+    crate::plugin_form::open(&mut state, "form_tools__print_sheets");
+    let rows = form_field(&state, "sheets").rows();
+    assert_eq!(rows.len(), sheets, "every sheet, and only sheets");
+    assert_eq!(&rows[..3], [a1, a2, a10], "by number, its digits read as numbers");
+    assert_eq!(form_field(&state, "sheets").effective(), Some(&json!(rows)), "all checked at first");
+    let mut harness = app_harness(state);
+    let checked = |h: &Harness<'static, AppState>| form_field(h.state(), "sheets").effective().cloned();
+    let run_disabled = |h: &Harness<'static, AppState>| {
+        h.get_by_role_and_label(Role::Button, &t!("palette-run")).accesskit_node().is_disabled()
+    };
+    assert!(harness.query_by_role_and_label(Role::CheckBox, "A2 – Plans").is_some(), "number – name");
+    harness.get_by_role_and_label(Role::Button, &t!("pform-check-none")).click();
+    harness.run();
+    assert_eq!(checked(&harness), Some(json!([])));
+    assert!(run_disabled(&harness), "nothing checked");
+    harness.get_by_role_and_label(Role::CheckBox, "A10 – Details").click();
+    harness.run();
+    harness.get_by_role_and_label(Role::CheckBox, "A1 – Cover").click();
+    harness.run();
+    assert_eq!(checked(&harness), Some(json!([a1, a10])), "in the list's order");
+    assert!(!run_disabled(&harness));
+    harness.get_by_role_and_label(Role::Button, &t!("palette-run")).click();
+    harness.run();
+    assert!(harness.query_by_label_contains(&format!("[form_tools] sheets {a1},{a10}")).is_some(), "the two ids");
+
+    harness.get_by_role_and_label(Role::Button, &t!("pform-run-again")).click();
+    harness.run();
+    assert_eq!(checked(&harness), Some(json!([a1, a10])), "kept");
+    // The list has the keyboard: one of its rows has the focus.
+    harness.get_by_role_and_label(Role::Button, "A2 – Plans").focus();
+    harness.run();
+    harness.get_by_role_and_label(Role::Button, &t!("pform-select-all")).click_accesskit();
+    harness.run();
+    let selected = form_field(harness.state(), "sheets").selected;
+    assert_eq!(selected, rows.iter().copied().collect::<std::collections::BTreeSet<u64>>(), "Select All");
+    harness.key_press(egui::Key::Space);
+    harness.run();
+    assert_eq!(checked(&harness), Some(json!(rows)), "Space checks the selected rows");
+    harness.key_press(egui::Key::Space);
+    harness.run();
+    assert_eq!(checked(&harness), Some(json!([])), "and unchecks them when all are");
+    harness.get_by_role_and_label(Role::Button, "A2 – Plans").click();
+    harness.run();
+    harness.get_by_role_and_label(Role::Button, "A10 – Details").click_modifiers(egui::Modifiers::COMMAND);
+    harness.run();
+    let selected = form_field(harness.state(), "sheets").selected;
+    assert_eq!(selected, std::collections::BTreeSet::from([a2, a10]), "a click, then a Ctrl+click");
+    harness.key_press(egui::Key::Space);
+    harness.run();
+    assert_eq!(checked(&harness), Some(json!([a2, a10])));
 }
 
 /// The palette opens a plugin's command in its form.

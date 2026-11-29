@@ -16,7 +16,10 @@
 //! `elements` (element ids, picked in the view or taken from the selection,
 //! with an optional `category`), `point` (`[x, y]` in plan meters, picked in
 //! a plan), `level`, `view` and `type` (ids; `type` with an optional
-//! `category`) and `material` (a name), chosen from the project's, and
+//! `category`) and `material` (a name), chosen from the project's, `views`
+//! (view ids, checked in a list of the project's views read when the form
+//! opens, with an optional view `category` such as `sheet` and `checked`,
+//! `all` or `none`, what it starts with), and
 //! `save_path`/`open_path` (a file path typed or chosen with Browse… in the
 //! app's save or open dialog, filtered by the property's `extensions`;
 //! the plugin may write or read that file while the command runs). Required
@@ -47,6 +50,8 @@ const WIDTH: f32 = 520.0;
 const TITLE_MAX: usize = 48;
 /// Height the fields take before they scroll.
 const FIELDS_HEIGHT: f32 = 420.0;
+/// Height a views checklist takes before it scrolls.
+const VIEWS_HEIGHT: f32 = 220.0;
 
 /// How lengths and numbers are written and read: the project's units and
 /// the language's decimal symbol.
@@ -93,6 +98,12 @@ pub enum Kind {
     Level,
     /// A view id.
     View,
+    /// View ids, checked in a list of the project's views (of `category`, a
+    /// view kind such as `sheet`, when given); `all`: all checked at first.
+    Views {
+        category: Option<String>,
+        all: bool,
+    },
     /// A type id.
     Type {
         category: Option<String>,
@@ -203,8 +214,13 @@ pub struct Field {
     pub texts: [String; 2],
     /// Why the text typed is not a value.
     error: Option<Problem>,
-    /// The choices of a level, view, type or material field: (value, label).
+    /// The choices of a level, view, type or material field, and the rows
+    /// of a views checklist: (value, label).
     pub options: Vec<(Value, String)>,
+    /// The rows of a views checklist that are selected (view ids).
+    pub selected: BTreeSet<u64>,
+    /// The row a Shift+click selects from.
+    anchor: Option<u64>,
 }
 
 impl Field {
@@ -232,6 +248,8 @@ impl Field {
             texts: Default::default(),
             error: None,
             options: Vec::new(),
+            selected: BTreeSet::new(),
+            anchor: None,
         };
         field.reset(fmt);
         field
@@ -297,7 +315,9 @@ impl Field {
         match self.effective() {
             None => self.required.then_some(Problem::Missing),
             Some(Value::Array(ids))
-                if self.required && ids.is_empty() && matches!(self.kind, Kind::Elements { .. }) =>
+                if self.required
+                    && ids.is_empty()
+                    && matches!(self.kind, Kind::Elements { .. } | Kind::Views { .. }) =>
             {
                 Some(Problem::Missing)
             }
@@ -326,6 +346,81 @@ impl Field {
             return Some(Problem::Above(max));
         }
         None
+    }
+
+    /// The view ids of a views checklist's rows, in their order.
+    pub fn rows(&self) -> Vec<u64> {
+        self.options.iter().filter_map(|(v, _)| v.as_u64()).collect()
+    }
+
+    /// The view ids checked.
+    pub fn checked(&self) -> BTreeSet<u64> {
+        let Some(ids) = self.shown().and_then(Value::as_array) else { return BTreeSet::new() };
+        ids.iter().filter_map(Value::as_u64).collect()
+    }
+
+    /// Check (`on`) or uncheck the rows `ids`; the value lists the checked
+    /// rows in their order, then ids checked that are not rows (from JSON).
+    pub fn check(&mut self, ids: &[u64], on: bool, fmt: &Fmt) {
+        let mut checked = self.checked();
+        for id in ids {
+            if on {
+                checked.insert(*id);
+            } else {
+                checked.remove(id);
+            }
+        }
+        let rows = self.rows();
+        let mut value: Vec<u64> = rows.iter().copied().filter(|id| checked.contains(id)).collect();
+        let before = self.shown().and_then(Value::as_array).cloned().unwrap_or_default();
+        for id in before.iter().filter_map(Value::as_u64) {
+            if checked.contains(&id) && !rows.contains(&id) && !value.contains(&id) {
+                value.push(id);
+            }
+        }
+        self.set_value(json!(value), fmt);
+    }
+
+    /// A click on the row `id`: it alone is selected; with `ctrl` it is
+    /// added to the selection or taken out; with `shift` the rows from the
+    /// last one clicked to it are selected (added with `ctrl`).
+    pub fn click_row(&mut self, id: u64, shift: bool, ctrl: bool) {
+        let rows = self.rows();
+        let at = |x: u64| rows.iter().position(|r| *r == x);
+        match (shift, self.anchor.and_then(at), at(id)) {
+            (true, Some(a), Some(b)) => {
+                if !ctrl {
+                    self.selected.clear();
+                }
+                let range = rows.get(a.min(b)..=a.max(b)).unwrap_or_default();
+                self.selected.extend(range.iter().copied());
+                return;
+            }
+            _ if ctrl => {
+                if !self.selected.remove(&id) {
+                    self.selected.insert(id);
+                }
+            }
+            _ => self.selected = BTreeSet::from([id]),
+        }
+        self.anchor = Some(id);
+    }
+
+    /// Select every row (`all`) or none.
+    pub fn select_rows(&mut self, all: bool) {
+        self.selected = if all { self.rows().into_iter().collect() } else { BTreeSet::new() };
+        self.anchor = None;
+    }
+
+    /// Space: check the selected rows, or uncheck them when all are checked.
+    pub fn toggle_selected(&mut self, fmt: &Fmt) {
+        let rows: Vec<u64> = self.rows().into_iter().filter(|id| self.selected.contains(id)).collect();
+        if rows.is_empty() {
+            return;
+        }
+        let checked = self.checked();
+        let all_on = rows.iter().all(|id| checked.contains(id));
+        self.check(&rows, !all_on, fmt);
     }
 }
 
@@ -361,6 +456,10 @@ pub fn kind_of(prop: &Value) -> Kind {
         Some("point") => return Kind::Point,
         Some("level") => return Kind::Level,
         Some("view") => return Kind::View,
+        Some("views") => {
+            let all = prop.get("checked").and_then(Value::as_str) == Some("all");
+            return Kind::Views { category: category(), all };
+        }
         Some("type") => return Kind::Type { category: category() },
         Some("material") => return Kind::Material,
         Some(ui @ ("save_path" | "open_path")) => {
@@ -432,7 +531,7 @@ pub fn fits(kind: &Kind, v: &Value) -> bool {
         Kind::Choice { values, .. } => v.as_str().is_some_and(|s| values.iter().any(|x| x == s)),
         Kind::Text | Kind::Material | Kind::Path { .. } => v.is_string(),
         Kind::Element { .. } | Kind::Level | Kind::View | Kind::Type { .. } => v.is_u64(),
-        Kind::Elements { .. } => v.as_array().is_some_and(|ids| ids.iter().all(Value::is_u64)),
+        Kind::Elements { .. } | Kind::Views { .. } => v.as_array().is_some_and(|ids| ids.iter().all(Value::is_u64)),
         Kind::Point => v.as_array().is_some_and(|p| p.len() == 2 && p.iter().all(Value::is_number)),
         Kind::Json { want } => match want.as_deref() {
             Some("object") => v.is_object(),
@@ -793,8 +892,40 @@ fn choices(state: &mut AppState, kind: &Kind) -> Vec<(Value, String)> {
             .iter()
             .filter_map(|v| v["name"].as_str().map(|n| (json!(n), n.to_string())))
             .collect(),
+        Kind::Views { category, .. } => {
+            let ids: Vec<u64> = list(state.session.run(ViewsList { category: category.clone() }))
+                .iter()
+                .filter_map(|v| v["id"].as_u64())
+                .collect();
+            view_rows(state, &ids)
+        }
         _ => Vec::new(),
     }
+}
+
+/// The rows of a views checklist for the views `ids`: other views by name
+/// (as their tabs are titled), then sheets as "number – name", by number
+/// with its digits read as numbers (A2 before A10).
+fn view_rows(state: &AppState, ids: &[u64]) -> Vec<(Value, String)> {
+    let project = state.project();
+    let mut rows: Vec<(bool, String, String, u64)> = ids
+        .iter()
+        .filter_map(|id| {
+            let view = project.view(cc_core::ViewId(*id))?;
+            Some(match &view.kind {
+                cc_core::ViewKind::Sheet { number, .. } => {
+                    (true, number.clone(), format!("{number} – {}", view.name), *id)
+                }
+                _ => {
+                    let title = state.view_title(view.id);
+                    (false, title.clone(), title, *id)
+                }
+            })
+        })
+        .collect();
+    let natural = cc_geom::bar_marks::natural;
+    rows.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| natural(&a.1, &b.1)).then_with(|| natural(&a.2, &b.2)));
+    rows.into_iter().map(|(_, _, label, id)| (json!(id), label)).collect()
 }
 
 /// Open the form of the plugin command `command`. A command without
@@ -819,12 +950,20 @@ pub fn open_prefilled(state: &mut AppState, command: &str, prefill: Map<String, 
             field.set_value(v.clone(), &fmt);
         }
     }
-    // Element lists start from the selection.
+    // Element lists start from the selection; views checklists list the
+    // project's views now, all checked when they start so.
     for field in &mut fields {
         if let Kind::Elements { category } = &field.kind {
             let ids = selected_of(state, category.as_deref());
             if !ids.is_empty() {
                 field.set_value(json!(ids), &fmt);
+            }
+        }
+        if let Kind::Views { all, .. } = field.kind {
+            field.options = choices(state, &field.kind);
+            if all && !field.touched {
+                let rows = field.rows();
+                field.set_value(json!(rows), &fmt);
             }
         }
     }
@@ -939,6 +1078,12 @@ pub(crate) fn run_open(state: &mut AppState) {
     if run(state, &mut form, args) {
         state.dialogs.plugin_form = Some(form);
     }
+}
+
+/// Whether a form is on screen (not hidden by a pick or by its command
+/// waiting for a program).
+pub(crate) fn is_shown(state: &AppState) -> bool {
+    state.dialogs.plugin_form.as_ref().is_some_and(|f| f.picking.is_none() && f.waiting.is_none())
 }
 
 /// Every frame: the open form, unless one of its fields is being picked
@@ -1152,8 +1297,10 @@ fn field_row(ui: &mut Ui, state: &AppState, field: &mut Field, fmt: &Fmt) -> boo
     let label = field.label.clone();
     let tip = (!field.description.is_empty()).then(|| field.description.clone());
     let pick = table::row_tip(ui, &label, tip.as_deref(), |ui| value_cell(ui, state, field, fmt));
-    if let Kind::Json { .. } = field.kind {
-        json_field(ui, field, fmt);
+    match field.kind {
+        Kind::Json { .. } => json_field(ui, field, fmt),
+        Kind::Views { .. } => views_field(ui, field, fmt),
+        _ => {}
     }
     pick
 }
@@ -1188,6 +1335,11 @@ fn value_cell(ui: &mut Ui, state: &AppState, field: &mut Field, fmt: &Fmt) -> bo
         Kind::Elements { category } => elements_cell(ui, state, field, category.as_deref(), fmt),
         Kind::Point => return point_cell(ui, state, field, fmt),
         Kind::Path { save, extensions } => path_cell(ui, field, save, &extensions, fmt),
+        Kind::Views { .. } => {
+            let (checked, count) = (field.checked().len(), field.options.len());
+            ui.add_space(4.0);
+            ui.label(t!("pform-views", "checked" => checked, "count" => count));
+        }
         Kind::Json { .. } => {
             ui.add_space(4.0);
             ui.label(RichText::new(t!("pform-json")).color(PALETTE.text_faint));
@@ -1450,6 +1602,106 @@ fn json_field(ui: &mut Ui, field: &mut Field, fmt: &Fmt) {
         if let Some(problem) = field.invalid() {
             ui.label(RichText::new(problem.message(field, fmt)).color(PALETTE.danger).size(12.0));
         }
+    });
+}
+
+/// A views checklist under its row: Select All, Select None, Check All and
+/// Check None, then a row per view with its checkbox. A click on a row
+/// selects it (Ctrl+click adds or takes out one, Shift+click a range) and
+/// Space checks the selected rows, or unchecks them when all are checked.
+fn views_field(ui: &mut Ui, field: &mut Field, fmt: &Fmt) {
+    let rows: Vec<(u64, String)> =
+        field.options.iter().filter_map(|(v, label)| Some((v.as_u64()?, label.clone()))).collect();
+    let ids: Vec<u64> = rows.iter().map(|(id, _)| *id).collect();
+    table::button_row(ui, |ui| {
+        let enabled = !rows.is_empty();
+        // A button clicked gives the keyboard back, so Space reaches the list.
+        let button = |ui: &mut Ui, label: String| {
+            let r = ui.add_enabled(enabled, egui::Button::new(label));
+            if r.clicked() {
+                r.surrender_focus();
+            }
+            r.clicked()
+        };
+        if button(ui, t!("pform-select-all")) {
+            field.select_rows(true);
+        }
+        if button(ui, t!("pform-select-none")) {
+            field.select_rows(false);
+        }
+        if button(ui, t!("pform-check-all")) {
+            field.check(&ids, true, fmt);
+        }
+        if button(ui, t!("pform-check-none")) {
+            field.check(&ids, false, fmt);
+        }
+    });
+    table::padded(ui, |ui| {
+        if rows.is_empty() {
+            ui.label(theme::muted(t!("pform-views-none")));
+            return;
+        }
+        // Space belongs to the list while the focus is on one of its rows or
+        // checkboxes (a clicked row takes it), or on nothing; any other
+        // widget with the focus (a text field, a button) keeps it. It is
+        // taken before the rows are drawn, so the focused one does not also
+        // read it as a click.
+        let own_key = egui::Id::new(("pform-views-widgets", field.name.as_str()));
+        let own: Vec<egui::Id> = ui.data(|d| d.get_temp(own_key)).unwrap_or_default();
+        let focus = ui.memory(|m| m.focused());
+        let free = focus.is_none_or(|f| own.contains(&f)) && !field.selected.is_empty();
+        if free && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space)) {
+            field.toggle_selected(fmt);
+        }
+        let checked = field.checked();
+        let (mut clicked, mut toggled) = (None, None);
+        let mut drawn: Vec<egui::Id> = Vec::new();
+        let area = egui::ScrollArea::vertical().id_salt(("pform-views", field.name.as_str())).max_height(VIEWS_HEIGHT);
+        area.auto_shrink([false, true]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for (id, label) in &rows {
+                let selected = field.selected.contains(id);
+                let mut on = checked.contains(id);
+                ui.horizontal(|ui| {
+                    let r = ui.add(table::boxed(egui::Checkbox::without_text(&mut on)));
+                    name_node(ui, &r, label);
+                    drawn.push(r.id);
+                    if r.clicked() {
+                        toggled = Some((*id, on));
+                    }
+                    let size = egui::vec2(ui.available_width(), r.rect.height().max(ui.spacing().interact_size.y));
+                    let (rect, row) = ui.allocate_exact_size(size, egui::Sense::click());
+                    drawn.push(row.id);
+                    let fill = match (selected, row.hovered()) {
+                        (true, _) => Some(PALETTE.accent_soft),
+                        (false, true) => Some(PALETTE.hover),
+                        (false, false) => None,
+                    };
+                    let painter = ui.painter_at(rect);
+                    if let Some(fill) = fill {
+                        painter.rect_filled(rect, 2.0, fill);
+                    }
+                    let font = egui::FontId::proportional(table::font_size());
+                    let at = rect.left_center() + egui::vec2(4.0, 0.0);
+                    painter.text(at, egui::Align2::LEFT_CENTER, label, font, PALETTE.text);
+                    let kind = egui::WidgetType::SelectableLabel;
+                    row.widget_info(|| egui::WidgetInfo::selected(kind, true, selected, label));
+                    if row.clicked() {
+                        row.request_focus();
+                        clicked = Some(*id);
+                    }
+                });
+            }
+        });
+        let modifiers = ui.input(|i| i.modifiers);
+        if let Some(id) = clicked {
+            field.click_row(id, modifiers.shift, modifiers.command);
+        }
+        if let Some((id, on)) = toggled {
+            field.check(&[id], on, fmt);
+        }
+        ui.data_mut(|d| d.insert_temp(own_key, drawn));
+        ui.label(RichText::new(t!("pform-views-tip")).size(12.0).color(PALETTE.text_faint));
     });
 }
 
@@ -1765,6 +2017,56 @@ mod tests {
         assert!(accepts(Some("wall"), Category::Wall));
         assert!(!accepts(Some("wall"), Category::Door));
         assert!(!accepts(Some("nonsense"), Category::Wall), "an unknown category takes nothing");
+    }
+
+    /// A views checklist: its kind from the schema, rows selected by
+    /// clicks (Ctrl and Shift), checked by rows, by all, and by Space.
+    #[test]
+    fn views_checklists_select_and_check_rows() {
+        let fmt = metric();
+        let schema = json!({"properties": {
+            "sheets": {"type": "array", "ui": "views", "category": "sheet", "checked": "all"},
+            "views": {"type": "array", "ui": "views"},
+        }, "required": ["views"]});
+        let mut fields = fields(&schema, &fmt);
+        assert_eq!(field(&fields, "sheets").kind, Kind::Views { category: Some("sheet".into()), all: true });
+        assert_eq!(field(&fields, "views").kind, Kind::Views { category: None, all: false });
+        assert!(fits(&field(&fields, "views").kind, &json!([1, 2])));
+        assert!(!fits(&field(&fields, "views").kind, &json!([1, "a"])));
+        let f = field_mut(&mut fields, "views");
+        f.options = [10, 20, 30, 40].iter().map(|id| (json!(id), format!("A{id}"))).collect();
+        assert_eq!(f.problem(), Some(Problem::Missing), "required: nothing checked yet");
+        f.check(&[30, 10], true, &fmt);
+        assert_eq!(f.effective(), Some(&json!([10, 30])), "checked, in the rows' order");
+        f.check(&[10], false, &fmt);
+        assert_eq!(f.effective(), Some(&json!([30])));
+        f.check(&f.rows(), false, &fmt);
+        assert_eq!(f.problem(), Some(Problem::Missing), "Check None leaves a required list empty");
+        // Clicks select rows: one, Ctrl adds or takes out, Shift a range.
+        f.click_row(20, false, false);
+        assert_eq!(f.selected, BTreeSet::from([20]));
+        f.click_row(40, false, true);
+        assert_eq!(f.selected, BTreeSet::from([20, 40]));
+        f.click_row(40, false, true);
+        assert_eq!(f.selected, BTreeSet::from([20]));
+        f.click_row(10, false, false);
+        f.click_row(30, true, false);
+        assert_eq!(f.selected, BTreeSet::from([10, 20, 30]), "from the last row clicked");
+        // Space checks the selected rows, then unchecks them once all are.
+        f.check(&[20], true, &fmt);
+        f.toggle_selected(&fmt);
+        assert_eq!(f.effective(), Some(&json!([10, 20, 30])));
+        f.toggle_selected(&fmt);
+        assert_eq!(f.effective(), Some(&json!([])));
+        f.select_rows(true);
+        f.toggle_selected(&fmt);
+        assert_eq!(f.effective(), Some(&json!([10, 20, 30, 40])));
+        f.select_rows(false);
+        assert!(f.selected.is_empty());
+        // Ids from JSON that are not rows stay checked after them.
+        f.set_value(json!([99, 20]), &fmt);
+        f.check(&[10], true, &fmt);
+        assert_eq!(f.effective(), Some(&json!([10, 20, 99])));
     }
 
     #[test]

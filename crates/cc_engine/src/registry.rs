@@ -225,6 +225,7 @@ registry![
         query::MaterialsList,
         query::MaterialGet,
         query::ScheduleTable,
+        clock::ClockNow,
     ],
     "Creating elements" => [
         create::WallCreate,

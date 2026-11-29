@@ -581,7 +581,7 @@ A tabela `ccad`:
 
 Argumentos e resultados são JSON: objetos são tabelas com chaves de texto, listas são sequências (`{ 0, 0 }` é um ponto), e `end`, palavra reservada do Lua, se escreve `["end"]`. Um número inteiro calculado com `/` (que em Lua sempre dá um número real) vai como inteiro, então `10 / 2` funciona onde se espera um id ou uma contagem.
 
-**O sandbox.** Os scripts rodam num Lua restrito: as bibliotecas `table`, `string`, `math`, `utf8` e `coroutine` e as funções básicas, sem `io`, `os`, `debug`, `package`, `require`, `load`, `dofile` nem `loadfile`. Um script só chega ao projeto pelos comandos, e a arquivos só pelos comandos que os leem ou gravam. Cada execução tem um limite de 500 milhões de instruções Lua, 60 segundos e 256 MB de memória (as funções de texto contam pelo tamanho do texto, a busca de padrões pelos passos, e `string.rep` e `string.gsub` geram no máximo 16 MB); passando deles, ela para com um erro `script` (capturar esse erro com `pcall` não faz o script continuar). Cada comando que um script executa é um passo de desfazer.
+**O sandbox.** Os scripts rodam num Lua restrito: as bibliotecas `table`, `string`, `math`, `utf8` e `coroutine` e as funções básicas, sem `io`, `os`, `debug`, `package`, `require`, `load`, `dofile` nem `loadfile`. Um script só chega ao projeto pelos comandos, e a arquivos só pelos comandos que os leem ou gravam. Para a data e a hora, rode o comando de consulta `clock_now`: `ccad.run("clock_now", {})` devolve a hora local do computador como `iso` (`2026-11-28T16:45:00-08:00`), `date` (`2026-11-28`), `time` (`16:45`), `second`, `offset` (`-08:00`) e `zone` (como `America/Sao_Paulo`, ou `ccad.null` quando o fuso do sistema não pode ser lido, e os valores ficam em UTC), além de `utc` (`2026-11-29T00:45:00Z`) e `unix` (segundos desde 1970). Plugins não precisam de permissão para ele: ele só lê o relógio. Cada execução tem um limite de 500 milhões de instruções Lua, 60 segundos e 256 MB de memória (as funções de texto contam pelo tamanho do texto, a busca de padrões pelos passos, e `string.rep` e `string.gsub` geram no máximo 16 MB); passando deles, ela para com um erro `script` (capturar esse erro com `pcall` não faz o script continuar). Cada comando que um script executa é um passo de desfazer.
 
 ## Grafos de programação visual
 
@@ -783,12 +783,13 @@ Um texto que é exatamente `%chave%` é procurado quando é mostrado, no idioma 
 | `point` | `array` | um ponto `[x, y]` |
 | `level` | `integer` | o id de um nível |
 | `view` | `integer` | o id de uma vista |
+| `views` | `array` | ids de vistas, marcadas numa lista (`category` restringe a um tipo de vista; `checked` é `"all"` ou `"none"`) |
 | `type` | `integer` | o id de um tipo (`category` restringe) |
 | `material` | `string` | o nome de um material |
 | `save_path` | `string` | um arquivo a gravar (a janela de salvar do aplicativo); o comando pode gravá-lo |
 | `open_path` | `string` | um arquivo a ler (a janela de abrir do aplicativo); o comando pode lê-lo |
 
-`category` (o nome de uma categoria) só acompanha `element`, `elements` e `type`; `extensions` (1 a 16 extensões em minúsculas, de 1 a 16 letras ou dígitos, sem o ponto, como `{ "idf", "epw" }`) só `save_path` e `open_path`; `enum_labels` dá um rótulo a cada valor de `enum` (o mesmo número de textos); `title` é um nome curto para o parâmetro.
+`category` (o nome de uma categoria) só acompanha `element`, `elements` e `type`, e com `views` é um tipo de vista (`floor_plan`, `ceiling_plan`, `three_d`, `elevation`, `section`, `legend`, `drafting`, `schedule`, `diagram` ou `sheet`); `checked` (`"all"` ou `"none"`, o padrão) só acompanha `views` e diz se a lista começa com todas as linhas marcadas; `extensions` (1 a 16 extensões em minúsculas, de 1 a 16 letras ou dígitos, sem o ponto, como `{ "idf", "epw" }`) só `save_path` e `open_path`; `enum_labels` dá um rótulo a cada valor de `enum` (o mesmo número de textos); `title` é um nome curto para o parâmetro.
 
 ```lua
 params = { properties = {
@@ -797,6 +798,21 @@ params = { properties = {
   side = { type = "string", enum = { "north", "south" }, enum_labels = { "%north%", "%south%" } },
 } }
 ```
+
+**Uma lista de vistas para marcar.** Um parâmetro `views` mostra, no formulário do aplicativo, todas as vistas da sua `category` no projeto aberto, lidas quando o formulário abre (então a lista está sempre atual): folhas como "número – nome", pelo número com os dígitos lidos como números (A2 antes de A10), as outras vistas pelo nome. Cada linha tem uma caixa de marcar; um clique seleciona uma linha, Ctrl+clique acrescenta ou tira uma, Shift+clique seleciona um intervalo e Espaço marca as linhas selecionadas (ou as desmarca quando todas estão marcadas); *Selecionar Tudo*, *Selecionar Nada*, *Marcar Tudo* e *Desmarcar Tudo* ficam acima da lista. O comando recebe os ids marcados, na ordem da lista, como um array; um parâmetro `views` obrigatório precisa de ao menos um. Por JSON, macros, `ccad run` ou MCP o comando recebe simplesmente o array que lhe derem. Um comando de impressão, por exemplo:
+
+```lua
+ccad.command { name = "print_sheets", kind = "query",
+  params = { properties = {
+    sheets = { type = "array", ui = "views", category = "sheet", checked = "all", title = "%param.sheets%" },
+  }, required = { "sheets" } },
+  run = function(args)
+    local hoje = ccad.run("clock_now", {}).date   -- a data local do computador, "2026-11-28"
+    for _, id in ipairs(args.sheets) do print(ccad.run("view_get", { view = id }).name .. " " .. hoje) end
+  end }
+```
+
+`views` e `checked` são mais novos que a própria Plugin API 3 (a versão da API continua 3): uma versão do aplicativo sem eles recusa esse comando quando o plugin carrega (`ui "views"`), então um plugin que os usa deve pôr como `min_app` no índice da comunidade a primeira versão que os tem (a seguinte à 0.15.0).
 
 **Dados do plugin.** Um plugin guarda os seus próprios dados no projeto, em elementos ou no próprio projeto, salvos no arquivo `.ccad` (os comandos `plugin_data_get`, `plugin_data_set` e `plugin_data_list` da [referência de comandos](commands.md)):
 
