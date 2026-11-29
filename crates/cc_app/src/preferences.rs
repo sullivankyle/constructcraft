@@ -7,10 +7,11 @@
 //! they are used. Missing values take defaults that match the behavior
 //! before the window existed.
 
-use crate::commands::UiCommand;
+use crate::commands::{Target, UiCommand};
 use crate::dialog::Dialog;
 use crate::i18n::Language;
 use crate::icons::{self, Icon};
+use crate::keymap::Shortcut;
 use crate::settings::{self, Pane};
 use crate::state::AppState;
 use crate::t;
@@ -47,8 +48,12 @@ const TOOLTIPS_KEY: &str = "detailed_tooltips";
 const SELECT_3D_KEY: &str = "select_drag_3d";
 /// eframe storage key of the trackpad preference ("0" when two-finger scrolling zooms).
 const TRACKPAD_KEY: &str = "trackpad_pans";
-/// eframe storage key of the custom two-letter shortcuts (`CommandId=KEYS` per line).
+/// eframe storage key of the custom shortcuts (`CommandId=KEYS` per line, see [`crate::keymap::Shortcut`]).
 const SHORTCUTS_KEY: &str = "shortcut_keys";
+/// eframe storage key of the run-two-letter-shortcuts-at-once preference ("0" when they wait for Enter).
+const SHORTCUT_IMMEDIATE_KEY: &str = "shortcut_immediate";
+/// eframe storage key of the time after which typed shortcut keys are dropped (seconds, 0 = never).
+const SHORTCUT_TIMEOUT_KEY: &str = "shortcut_timeout";
 /// eframe storage key of the CAD blocks preference ("1" when blocks become detail components).
 const CAD_BLOCKS_KEY: &str = "cad_blocks";
 /// eframe storage key of the object snaps (`snaps::SnapSettings::to_text`).
@@ -108,7 +113,13 @@ pub const MAX_MACROS: usize = 200;
 /// Directory entries looked at when listing macros (a huge folder is not read to the end).
 const MAX_MACRO_SCAN: usize = 10_000;
 /// At most this many custom shortcuts are read.
-const MAX_SHORTCUTS: usize = 500;
+const MAX_SHORTCUTS: usize = 2000;
+/// Timeouts offered for typed shortcut keys (seconds; 0: never).
+pub const SHORTCUT_TIMEOUTS: [u32; 5] = [0, 1, 2, 3, 5];
+/// The most of a shortcut file read on import.
+const MAX_KEYMAP_BYTES: u64 = 256 * 1024;
+/// The first line of an exported shortcut file.
+const KEYMAP_HEADER: &str = "# ConstructCraft keyboard shortcuts: CommandId=KEYS (empty KEYS: none)";
 
 /// The app preferences. Language and the update check's bookkeeping are kept
 /// elsewhere (`i18n`, `Updates`), but stored and restored here too.
@@ -136,9 +147,15 @@ pub struct Preferences {
     pub cad_blocks: bool,
     /// Which points the tools snap to.
     pub snaps: crate::snaps::SnapSettings,
-    /// Custom two-letter keys by command id (`UiCommand::id`); empty keys
-    /// take a command's keys away.
+    /// Custom keys by command id (`commands::Target::id`), as shortcut
+    /// text (`WA`, `WAF`, `Ctrl+Q`); empty keys take a command's keys away.
     pub shortcut_keys: BTreeMap<String, String>,
+    /// Two-letter shortcuts run as soon as they are typed, as they always
+    /// did (other shortcuts wait for Enter or Space); off, every shortcut
+    /// waits for Enter or Space.
+    pub shortcut_immediate: bool,
+    /// Seconds after which keys typed toward a shortcut are dropped (0: never).
+    pub shortcut_timeout: u32,
     /// Folders of the component library.
     pub library_folders: Vec<PathBuf>,
     /// Where macros are recorded to and listed from.
@@ -195,6 +212,8 @@ impl Default for Preferences {
             cad_blocks: false,
             snaps: Default::default(),
             shortcut_keys: BTreeMap::new(),
+            shortcut_immediate: true,
+            shortcut_timeout: 0,
             library_folders: Vec::new(),
             macro_folder: None,
             projects_folder: None,
@@ -253,19 +272,77 @@ fn folder(text: Option<String>) -> Option<PathBuf> {
     text.map(|t| t.trim_end_matches(['\r', '\n']).to_string()).filter(|t| !t.trim().is_empty()).map(PathBuf::from)
 }
 
-/// Custom shortcuts stored as `CommandId=KEYS` lines: only commands that
-/// exist and may change keys, with two capital letters or none.
+/// Custom shortcuts stored as `CommandId=KEYS` lines (`#` lines are
+/// comments): only commands that exist and may change keys, and plugin
+/// commands (`plugin:<name>`), with a valid shortcut that is not reserved
+/// (written in its usual form) or none. The two-letter keys of older
+/// versions read as they are.
 fn shortcut_lines(text: &str) -> BTreeMap<String, String> {
     text.lines()
+        .map(|line| line.trim_end_matches('\r'))
+        .filter(|line| !line.trim_start().starts_with('#'))
         .take(MAX_SHORTCUTS)
         .filter_map(|line| {
-            let (id, keys) = line.trim_end_matches('\r').split_once('=')?;
-            let command = crate::commands::UiCommand::from_id(id.trim())?;
-            let keys = keys.trim().to_ascii_uppercase();
-            let valid = keys.is_empty() || crate::commands::is_letter_keys(&keys);
-            (valid && command.customizable()).then(|| (command.id(), keys))
+            let (id, keys) = line.split_once('=')?;
+            let target = target_of(id.trim())?;
+            let keys = keys.trim();
+            if keys.is_empty() {
+                return matches!(target, Target::Command(_)).then(|| (target.id(), String::new()));
+            }
+            let shortcut = Shortcut::parse(keys).filter(|s| !s.reserved())?;
+            Some((target.id(), shortcut.text()))
         })
         .collect()
+}
+
+/// The longest plugin command name kept with keys.
+const MAX_PLUGIN_NAME: usize = 200;
+
+/// What the id of a custom shortcut names: a command that may change keys,
+/// or a plugin command.
+fn target_of(id: &str) -> Option<Target> {
+    if let Some(name) = id.strip_prefix(crate::commands::PLUGIN_PREFIX) {
+        let valid = name.len() <= MAX_PLUGIN_NAME && cc_engine::extension::is_extension_name(name);
+        return valid.then(|| Target::Plugin(name.to_string()));
+    }
+    UiCommand::from_id(id).filter(|c| c.customizable()).map(Target::Command)
+}
+
+/// A shortcut file (`keyboard-shortcuts.txt`): every command that may
+/// change keys with its keys (empty: none), then the plugin commands with
+/// keys, as `CommandId=KEYS` lines.
+pub fn keymap_text(custom: &BTreeMap<String, String>) -> String {
+    let mut lines = vec![KEYMAP_HEADER.to_string()];
+    for command in UiCommand::all().into_iter().filter(|c| c.customizable()) {
+        let target = Target::Command(command);
+        lines.push(format!("{}={}", target.id(), keys_of(custom, &target).unwrap_or_default()));
+    }
+    for (id, keys) in custom.iter().filter(|(id, _)| id.starts_with(crate::commands::PLUGIN_PREFIX)) {
+        lines.push(format!("{id}={keys}"));
+    }
+    lines.push(String::new());
+    lines.join("\n")
+}
+
+/// The custom keys of a shortcut file: its valid lines, without the ones
+/// that give a command its default keys.
+pub fn keymap_from_text(text: &str) -> BTreeMap<String, String> {
+    let mut custom = shortcut_lines(text);
+    custom.retain(|id, keys| !gives_default(id, keys));
+    custom
+}
+
+/// Whether `keys` are the default keys of the command `id` names.
+fn gives_default(id: &str, keys: &str) -> bool {
+    target_of(id).is_some_and(|t| t.default_shortcut().unwrap_or_default() == keys)
+}
+
+/// Read the shortcut file at `path` (at most [`MAX_KEYMAP_BYTES`]).
+fn read_keymap(path: &Path) -> std::io::Result<BTreeMap<String, String>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?.take(MAX_KEYMAP_BYTES).read_to_end(&mut bytes)?;
+    Ok(keymap_from_text(&String::from_utf8_lossy(&bytes)))
 }
 
 /// Plugin ids, one per line (invalid ones dropped, bounded).
@@ -590,16 +667,34 @@ pub struct PreferencesDialog {
     shortcuts: ShortcutEditor,
 }
 
-/// The Shortcuts page: its search text and the keys being typed for a command.
+/// The Shortcuts page: its search text, the keys being typed for a
+/// command, the plugin commands and what the shortcut file did.
 #[derive(Debug, Clone, Default)]
 struct ShortcutEditor {
     filter: String,
     /// The search field took the focus when the page first showed.
     searched: bool,
-    /// The command whose keys are being typed, the letters so far, and why
-    /// they were refused (keys of another command).
-    editing: Option<(UiCommand, String, Option<String>)>,
+    editing: Option<Editing>,
+    /// The plugins' commands (engine names), read when the window opened.
+    plugins: Vec<String>,
+    /// What the last import or export did, and whether it failed.
+    note: Option<(String, bool)>,
 }
+
+/// The keys being typed for a command.
+#[derive(Debug, Clone)]
+struct Editing {
+    target: Target,
+    /// The keys so far, as typed.
+    text: String,
+    /// Why they were refused (not a shortcut, reserved, another command's).
+    error: Option<String>,
+    /// The keys it had when the field took the focus.
+    original: String,
+}
+
+/// The longest text a shortcut field takes (`Control+WAF`).
+const MAX_SHORTCUT_TEXT: usize = 12;
 
 /// Open the Preferences window on `section` (or show that section if it is open).
 pub fn open(state: &mut AppState, section: Section) {
@@ -612,7 +707,15 @@ pub fn open(state: &mut AppState, section: Section) {
         language: crate::i18n::language(),
         ribbon_collapsed: state.ribbon_collapsed,
     };
-    state.dialogs.preferences = Some(PreferencesDialog { section, snapshot, shortcuts: ShortcutEditor::default() });
+    let plugins = state
+        .session
+        .commands()
+        .into_iter()
+        .map(|c| c.name)
+        .filter(|name| cc_engine::extension::is_extension_name(name))
+        .collect();
+    let shortcuts = ShortcutEditor { plugins, ..Default::default() };
+    state.dialogs.preferences = Some(PreferencesDialog { section, snapshot, shortcuts });
 }
 
 fn restore(state: &mut AppState, snapshot: Snapshot) {
@@ -649,7 +752,11 @@ fn restore_page(state: &mut AppState, section: Section) {
             p.autosave_minutes = d.autosave_minutes;
             p.recent_count = d.recent_count;
         }
-        Section::Shortcuts => p.shortcut_keys = d.shortcut_keys,
+        Section::Shortcuts => {
+            p.shortcut_keys = d.shortcut_keys;
+            p.shortcut_immediate = d.shortcut_immediate;
+            p.shortcut_timeout = d.shortcut_timeout;
+        }
     }
 }
 
@@ -918,39 +1025,134 @@ fn saving(ui: &mut Ui, state: &mut AppState) {
     });
 }
 
-/// The keys `command` has with the custom ones in `custom`.
-fn keys_of(custom: &BTreeMap<String, String>, command: UiCommand) -> Option<String> {
-    let default = command.default_shortcut();
-    if !command.customizable() {
+/// The keys `target` has with the custom ones in `custom`.
+fn keys_of(custom: &BTreeMap<String, String>, target: &Target) -> Option<String> {
+    let default = target.default_shortcut();
+    if !target.customizable() {
         return default.map(str::to_string);
     }
-    match custom.get(&command.id()) {
+    match custom.get(&target.id()) {
         Some(keys) if keys.is_empty() => None,
         Some(keys) => Some(keys.clone()),
         None => default.map(str::to_string),
     }
 }
 
-/// Give `command` the two-letter `keys` (empty: none), or tell which command
-/// has them already.
-fn set_keys(custom: &mut BTreeMap<String, String>, command: UiCommand, keys: &str) -> Result<(), UiCommand> {
-    if !keys.is_empty()
-        && let Some(other) =
-            UiCommand::all().into_iter().find(|c| *c != command && keys_of(custom, *c).as_deref() == Some(keys))
-    {
-        return Err(other);
+/// Why keys were refused.
+#[derive(Debug, Clone, PartialEq)]
+enum KeyError {
+    /// Not a shortcut (see [`Shortcut::parse`]).
+    Invalid,
+    /// Ctrl with a letter of the standard commands (the keys).
+    Reserved(String),
+    /// The keys of another command (the keys, and that command).
+    Taken(String, Target),
+}
+
+impl KeyError {
+    fn message(&self, state: &AppState) -> String {
+        match self {
+            KeyError::Invalid => t!("pref-shortcut-invalid"),
+            KeyError::Reserved(keys) => t!("pref-shortcut-reserved", "keys" => keys),
+            KeyError::Taken(keys, other) => t!("pref-shortcut-taken", "keys" => keys, "command" => other.label(state)),
+        }
     }
-    if command.default_shortcut().unwrap_or_default() == keys {
-        custom.remove(&command.id());
+}
+
+/// Give `target` the keys `keys` (shortcut text; empty: none), or tell why
+/// not: not a shortcut, reserved, or the keys of another command.
+fn set_keys(custom: &mut BTreeMap<String, String>, target: &Target, keys: &str) -> Result<(), KeyError> {
+    let text = match keys.trim() {
+        "" => String::new(),
+        keys => {
+            let shortcut = Shortcut::parse(keys).ok_or(KeyError::Invalid)?;
+            if shortcut.reserved() {
+                return Err(KeyError::Reserved(shortcut.text()));
+            }
+            shortcut.text()
+        }
+    };
+    if !text.is_empty() {
+        let current: &BTreeMap<String, String> = custom;
+        let prefix = crate::commands::PLUGIN_PREFIX;
+        let plugins = current.keys().filter_map(|id| Some(Target::Plugin(id.strip_prefix(prefix)?.to_string())));
+        let mut others = UiCommand::all().into_iter().map(Target::Command).chain(plugins).filter(|o| o != target);
+        if let Some(other) = others.find(|o| keys_of(current, o).as_deref() == Some(text.as_str())) {
+            return Err(KeyError::Taken(text, other));
+        }
+    }
+    if target.default_shortcut().unwrap_or_default() == text {
+        custom.remove(&target.id());
     } else {
-        custom.insert(command.id(), keys.to_string());
+        custom.insert(target.id(), text);
     }
     Ok(())
 }
 
-/// The Shortcuts page: every command with its keys; two-letter keys are
-/// typed in place, Ctrl chords are fixed.
+/// Ask for a shortcut file and use its keys in place of the custom ones.
+fn import_shortcuts(state: &mut AppState, editor: &mut ShortcutEditor) {
+    let dialog = rfd::FileDialog::new().add_filter(t!("file-filter-shortcuts"), &["txt"]);
+    let Some(path) = dialog.pick_file() else { return };
+    editor.note = Some(match read_keymap(&path) {
+        Ok(keys) => {
+            let note = t!("pref-shortcut-imported", "count" => keys.len());
+            state.prefs.shortcut_keys = keys;
+            editor.editing = None;
+            (note, false)
+        }
+        Err(e) => (t!("pref-shortcut-file-error", "error" => e), true),
+    });
+}
+
+/// Ask where to and write the shortcut file.
+fn export_shortcuts(state: &AppState, editor: &mut ShortcutEditor) {
+    let dialog = rfd::FileDialog::new()
+        .add_filter(t!("file-filter-shortcuts"), &["txt"])
+        .set_file_name("keyboard-shortcuts.txt");
+    let Some(path) = dialog.save_file() else { return };
+    editor.note = Some(match std::fs::write(&path, keymap_text(&state.prefs.shortcut_keys)) {
+        Ok(()) => (t!("pref-shortcut-exported", "path" => path.display()), false),
+        Err(e) => (t!("pref-shortcut-file-error", "error" => e), true),
+    });
+}
+
+/// How shortcuts are typed, and the shortcut file, above the list.
+fn shortcut_settings(ui: &mut Ui, state: &mut AppState, editor: &mut ShortcutEditor) {
+    let prefs = &mut state.prefs;
+    let label = t!("pref-shortcut-immediate");
+    settings::switch_setting(ui, &label, Some(&t!("pref-shortcut-immediate-hint")), &mut prefs.shortcut_immediate);
+    settings::setting(ui, &t!("pref-shortcut-timeout"), Some(&t!("pref-shortcut-timeout-hint")), |ui| {
+        let current = prefs.shortcut_timeout;
+        let options = SHORTCUT_TIMEOUTS.into_iter().chain((!SHORTCUT_TIMEOUTS.contains(&current)).then_some(current));
+        let label = |s: u32| match s {
+            0 => t!("pref-shortcut-timeout-off"),
+            s => t!("pref-shortcut-timeout-seconds", "count" => s),
+        };
+        settings::combo(ui, "shortcut-timeout", COMBO_WIDTH, &mut prefs.shortcut_timeout, options, label);
+    });
+    let (mut import, mut export) = (false, false);
+    settings::setting(ui, &t!("pref-shortcut-file"), Some(&t!("pref-shortcut-file-hint")), |ui| {
+        // Right to left: Export, then Import.
+        export = settings::button(ui, true, &t!("pref-shortcut-export")).clicked();
+        import = settings::button(ui, true, &t!("pref-shortcut-import")).clicked();
+    });
+    if import {
+        import_shortcuts(state, editor);
+    } else if export {
+        export_shortcuts(state, editor);
+    }
+    if let Some((note, error)) = &editor.note {
+        let color = if *error { PALETTE.danger } else { PALETTE.text_muted };
+        ui.label(RichText::new(note).size(12.0 * theme::font_scale()).color(color));
+    }
+    ui.add_space(8.0);
+}
+
+/// The Shortcuts page: how shortcuts are typed, then every command (and
+/// plugin command) with its keys; keys are typed in place, the standard
+/// Ctrl chords are fixed, and keys two commands share are marked.
 fn shortcuts(ui: &mut Ui, state: &mut AppState, editor: &mut ShortcutEditor) {
+    shortcut_settings(ui, state, editor);
     // The search field, framed, with its icon inside.
     let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), egui::Sense::hover());
     let field_ui =
@@ -972,65 +1174,92 @@ fn shortcuts(ui: &mut Ui, state: &mut AppState, editor: &mut ShortcutEditor) {
     ui.add_space(8.0);
     let filter = editor.filter.trim().to_lowercase();
     let custom = state.prefs.shortcut_keys.clone();
-    let commands: Vec<(UiCommand, String)> = UiCommand::all()
+    let plugins = editor.plugins.iter().map(|name| Target::Plugin(name.clone()));
+    let all: Vec<(Target, String)> = UiCommand::all()
         .into_iter()
-        .filter(|c| {
-            filter.is_empty()
-                || c.label(state).to_lowercase().contains(&filter)
-                || keys_of(&custom, *c).is_some_and(|k| k.to_lowercase().contains(&filter))
+        .map(Target::Command)
+        .chain(plugins)
+        .map(|target| {
+            let label = target.label(state);
+            (target, label)
         })
-        .map(|c| (c, c.label(state)))
         .collect();
-    let mut change: Option<(UiCommand, String)> = None;
+    // Who has which keys, to mark the keys two commands share.
+    let mut owners: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (target, label) in &all {
+        if let Some(keys) = keys_of(&custom, target) {
+            owners.entry(keys).or_default().push(label.clone());
+        }
+    }
+    let commands: Vec<(Target, String)> = all
+        .into_iter()
+        .filter(|(target, label)| {
+            filter.is_empty()
+                || label.to_lowercase().contains(&filter)
+                || keys_of(&custom, target).is_some_and(|k| k.to_lowercase().contains(&filter))
+        })
+        .collect();
+    let mut change: Option<(Target, String)> = None;
+    // Keys that are no shortcut were left in a field: its old keys come back.
+    let mut invalid = false;
     egui::ScrollArea::vertical().id_salt("pref-shortcuts").auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         if commands.is_empty() {
             settings::note(ui, &t!("pref-shortcuts-none"));
         }
-        for (command, label) in commands {
-            let keys = keys_of(&custom, command);
-            let changed = custom.contains_key(&command.id());
+        for (target, label) in commands {
+            let keys = keys_of(&custom, &target);
+            let changed = custom.contains_key(&target.id());
             settings::list_row(ui, &label, |ui| {
                 // Right to left: Default, then what the keys were or why they
                 // were refused, then the keys.
                 ui.spacing_mut().item_spacing.x = 8.0;
-                if command.customizable() && changed {
+                if target.customizable() && changed {
                     let reset = settings::button(ui, changed, &t!("pref-shortcut-reset"));
                     reset.widget_info(|| {
                         let text = format!("{} {label}", t!("pref-shortcut-reset"));
                         egui::WidgetInfo::labeled(egui::WidgetType::Button, changed, text)
                     });
                     if reset.clicked() {
-                        change = Some((command, command.default_shortcut().unwrap_or_default().to_string()));
+                        change = Some((target.clone(), target.default_shortcut().unwrap_or_default().to_string()));
                     }
                 }
-                if !command.customizable() {
-                    crate::ribbon::key_cap(ui, &keys.unwrap_or_default()).on_hover_text(t!("pref-shortcut-fixed"));
+                if !target.customizable() {
+                    let fixed = keys.clone().unwrap_or_default();
+                    crate::ribbon::key_cap(ui, &fixed).on_hover_text(t!("pref-shortcut-fixed"));
                     return;
                 }
-                let editing = editor.editing.as_ref().filter(|(c, _, _)| *c == command);
-                if let Some((_, _, Some(why))) = editing {
+                let editing = editor.editing.as_ref().filter(|e| e.target == target);
+                // Another command with the same keys (from an imported file or an older version).
+                let shared = keys.as_ref().and_then(|k| owners.get(k)).and_then(|o| o.iter().find(|l| **l != label));
+                if let Some(why) = editing.and_then(|e| e.error.as_ref()) {
                     ui.label(RichText::new(why).size(11.5).color(PALETTE.danger));
+                } else if let (Some(other), Some(k)) = (shared, keys.as_ref()) {
+                    let text = t!("pref-shortcut-taken", "keys" => k, "command" => other);
+                    ui.label(RichText::new(text).size(11.5).color(PALETTE.danger));
                 } else if changed {
-                    let default = command.default_shortcut().unwrap_or("—");
+                    let default = target.default_shortcut().unwrap_or("—");
                     let text = t!("pref-shortcut-default", "keys" => default);
                     ui.label(RichText::new(text).size(11.5).color(PALETTE.text_faint));
                 }
-                let mut text = editing.map_or_else(|| keys.clone().unwrap_or_default(), |e| e.1.clone());
+                let mut text = editing.map_or_else(|| keys.clone().unwrap_or_default(), |e| e.text.clone());
                 let field = egui::TextEdit::singleline(&mut text)
-                    .id(ui.id().with(("shortcut", command.id())))
-                    .char_limit(2)
-                    .desired_width(44.0)
+                    .id(ui.id().with(("shortcut", target.id())))
+                    .char_limit(MAX_SHORTCUT_TEXT)
+                    .desired_width(72.0)
                     .horizontal_align(Align::Center)
                     .font(egui::FontId::new(12.5, theme::semibold()))
                     .hint_text("—");
                 settings::framed(ui);
                 let r = ui.add(field);
                 r.widget_info(|| egui::WidgetInfo::text_edit(true, keys.clone().unwrap_or_default(), &text, &label));
-                let text: String =
-                    text.chars().filter(char::is_ascii_alphabetic).map(|c| c.to_ascii_uppercase()).collect();
+                let text: String = text
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || *c == '+')
+                    .map(|c| c.to_ascii_uppercase())
+                    .collect();
                 if r.gained_focus() {
-                    // Typed letters replace the keys.
+                    // Typed keys replace the old ones.
                     if let Some(mut s) = egui::text_edit::TextEditState::load(ui.ctx(), r.id) {
                         let all = egui::text_selection::CCursorRange::two(
                             egui::text::CCursor::new(0),
@@ -1040,40 +1269,58 @@ fn shortcuts(ui: &mut Ui, state: &mut AppState, editor: &mut ShortcutEditor) {
                         s.store(ui.ctx(), r.id);
                     }
                 }
-                if r.gained_focus() || (r.has_focus() && editor.editing.as_ref().is_none_or(|e| e.0 != command)) {
-                    editor.editing = Some((command, text.clone(), None));
+                let elsewhere = editor.editing.as_ref().is_none_or(|e| e.target != target);
+                if r.gained_focus() || (r.has_focus() && elsewhere) {
+                    let (original, typed) = (keys.clone().unwrap_or_default(), text.clone());
+                    editor.editing = Some(Editing { target: target.clone(), text: typed, error: None, original });
                 } else if r.changed()
                     && let Some(e) = editor.editing.as_mut()
                 {
-                    e.1 = text.clone();
-                    e.2 = None;
-                    if text.len() == 2 {
-                        change = Some((command, text.clone()));
+                    e.text = text.clone();
+                    e.error = None;
+                    // Each shortcut typed on the way applies at once (W, then WA, then WAF).
+                    if Shortcut::parse(&text).is_some() {
+                        change = Some((target.clone(), text.clone()));
                     }
                 }
                 if r.lost_focus() {
-                    // Leaving the field empty takes the keys away; one letter keeps the old ones.
-                    if text.is_empty() && keys.is_some() {
-                        change = Some((command, String::new()));
+                    if text.is_empty() {
+                        // Leaving the field empty takes the keys away.
+                        if keys.is_some() {
+                            change = Some((target.clone(), String::new()));
+                        }
+                    } else if Shortcut::parse(&text).is_none() {
+                        let editing = editor.editing.as_ref().filter(|e| e.target == target);
+                        let original = editing.map(|e| e.original.clone());
+                        change = Some((target.clone(), original.unwrap_or_default()));
+                        invalid = true;
                     }
-                    if editor.editing.as_ref().is_some_and(|e| e.0 == command && e.2.is_none()) {
+                    if !invalid && editor.editing.as_ref().is_some_and(|e| e.target == target && e.error.is_none()) {
                         editor.editing = None;
                     }
                 }
             });
         }
     });
-    if let Some((command, keys)) = change {
-        match set_keys(&mut state.prefs.shortcut_keys, command, &keys) {
-            Ok(()) => {
-                if editor.editing.as_ref().is_some_and(|e| e.0 == command) {
-                    editor.editing = Some((command, keys, None));
-                }
-            }
-            Err(other) => {
-                let why = t!("pref-shortcut-taken", "keys" => keys.clone(), "command" => other.label(state));
-                editor.editing = Some((command, keys, Some(why)));
-            }
+    if let Some((target, keys)) = change {
+        let error = match set_keys(&mut state.prefs.shortcut_keys, &target, &keys) {
+            Err(e) => Some(e),
+            Ok(()) if invalid => Some(KeyError::Invalid),
+            Ok(()) => None,
+        };
+        if let Some(error) = error {
+            let why = error.message(state);
+            let before = editor.editing.take().filter(|e| e.target == target);
+            let original = match &before {
+                Some(e) => e.original.clone(),
+                None => keys_of(&state.prefs.shortcut_keys, &target).unwrap_or_default(),
+            };
+            // Refused keys stay in the field; after keys that are no shortcut, the old ones are back.
+            let text = match before {
+                Some(e) if !invalid => e.text,
+                _ => keys,
+            };
+            editor.editing = Some(Editing { target, text, error: Some(why), original });
         }
     }
 }
@@ -1117,6 +1364,8 @@ mod tests {
             cad_blocks: true,
             snaps: crate::snaps::SnapSettings { midpoint: false, elements: false, ..Default::default() },
             shortcut_keys: BTreeMap::from([("Move".to_string(), "MO".to_string()), ("Pin".to_string(), String::new())]),
+            shortcut_immediate: false,
+            shortcut_timeout: 3,
             library_folders: vec![PathBuf::from("/lib/a"), PathBuf::from("C:\\lib b")],
             macro_folder: Some(PathBuf::from("/macros")),
             projects_folder: Some(PathBuf::from("/projects")),
@@ -1232,34 +1481,89 @@ mod tests {
     }
 
     /// Stored shortcuts are hostile input: unknown commands, fixed Ctrl
-    /// chords and keys that are not two letters are dropped.
+    /// chords, reserved keys and keys that are no shortcut are dropped; the
+    /// two-letter keys of older versions read as they are.
     #[test]
     fn stored_shortcuts_are_checked() {
         let keys = shortcut_lines(
-            "Move=mo\nPin=\nNoSuchCommand=XX\nSave=SS\nRotate=R1\nUndo=ZZ\r\nbroken line\nCopyElements= cp ",
+            "Move=mo\nPin=\nNoSuchCommand=XX\nSave=SS\nRotate=R1XY\nUndo=ZZ\r\nbroken line\nCopyElements= cp \n\
+             # a comment=WA\nAlign=ctrl+s\nSplit=1A\nMeasure=alt + me\nOffset=waf\nplugin:demo__run=Ctrl+Q\n\
+             plugin:not a plugin=QQ\nplugin:demo__empty=",
         );
-        let expected = [("CopyElements", "CP"), ("Move", "MO"), ("Pin", "")];
+        let expected = [
+            ("CopyElements", "CP"),
+            ("Measure", "Alt+ME"),
+            ("Move", "MO"),
+            ("Offset", "WAF"),
+            ("Pin", ""),
+            ("plugin:demo__run", "Ctrl+Q"),
+        ];
         assert_eq!(keys, expected.map(|(a, b)| (a.to_string(), b.to_string())).into_iter().collect());
         let many: String = (0..2000).map(|_| "Move=MO\n").collect();
         assert_eq!(shortcut_lines(&many).len(), 1);
     }
 
-    /// Keys of another command are refused; the default keys clear the change.
+    /// Keys of another command are refused, and so are reserved Ctrl keys
+    /// and keys that are no shortcut; the default keys clear the change.
     #[test]
     fn shortcut_changes_check_conflicts() {
+        use cc_core::Category;
+        let command = Target::Command;
+        let (mv, rotate, pin) = (command(UiCommand::Move), command(UiCommand::Rotate), command(UiCommand::Pin));
         let mut custom = BTreeMap::new();
-        assert_eq!(set_keys(&mut custom, UiCommand::Move, "WA"), Err(UiCommand::Place(cc_core::Category::Wall)));
+        let wall = command(UiCommand::Place(Category::Wall));
+        assert_eq!(set_keys(&mut custom, &mv, "WA"), Err(KeyError::Taken("WA".into(), wall)));
         assert!(custom.is_empty());
-        assert_eq!(set_keys(&mut custom, UiCommand::Move, "QQ"), Ok(()));
-        assert_eq!(keys_of(&custom, UiCommand::Move).as_deref(), Some("QQ"));
+        assert_eq!(set_keys(&mut custom, &mv, "qq"), Ok(()));
+        assert_eq!(keys_of(&custom, &mv).as_deref(), Some("QQ"));
         // Its old keys are free now, and another command may take them.
-        assert_eq!(set_keys(&mut custom, UiCommand::Rotate, "MV"), Ok(()));
-        assert_eq!(set_keys(&mut custom, UiCommand::Move, "MV"), Err(UiCommand::Rotate));
-        assert_eq!(set_keys(&mut custom, UiCommand::Rotate, "RO"), Ok(()));
-        assert_eq!(set_keys(&mut custom, UiCommand::Move, "MV"), Ok(()));
+        assert_eq!(set_keys(&mut custom, &rotate, "MV"), Ok(()));
+        assert_eq!(set_keys(&mut custom, &mv, "MV"), Err(KeyError::Taken("MV".into(), rotate.clone())));
+        assert_eq!(set_keys(&mut custom, &rotate, "RO"), Ok(()));
+        assert_eq!(set_keys(&mut custom, &mv, "MV"), Ok(()));
         assert!(custom.is_empty(), "back to the defaults");
-        assert_eq!(set_keys(&mut custom, UiCommand::Pin, ""), Ok(()));
-        assert_eq!(keys_of(&custom, UiCommand::Pin), None);
-        assert_eq!(keys_of(&custom, UiCommand::Save).as_deref(), Some("Ctrl+S"), "fixed");
+        assert_eq!(set_keys(&mut custom, &pin, ""), Ok(()));
+        assert_eq!(keys_of(&custom, &pin), None);
+        assert_eq!(keys_of(&custom, &command(UiCommand::Save)).as_deref(), Some("Ctrl+S"), "fixed");
+        // One to three letters, with or without a modifier, but not the standard Ctrl keys.
+        assert_eq!(set_keys(&mut custom, &mv, "M"), Ok(()));
+        assert_eq!(set_keys(&mut custom, &mv, "mvx"), Ok(()));
+        assert_eq!(set_keys(&mut custom, &mv, "ctrl+m"), Ok(()));
+        assert_eq!(keys_of(&custom, &mv).as_deref(), Some("Ctrl+M"));
+        assert_eq!(set_keys(&mut custom, &mv, "Ctrl+S"), Err(KeyError::Reserved("Ctrl+S".into())));
+        assert_eq!(set_keys(&mut custom, &mv, "MVXY"), Err(KeyError::Invalid));
+        assert_eq!(keys_of(&custom, &mv).as_deref(), Some("Ctrl+M"), "refused keys change nothing");
+        // A plugin command takes keys, and they are another command's then.
+        let plugin = Target::Plugin("demo__run".into());
+        assert_eq!(set_keys(&mut custom, &plugin, "Alt+R"), Ok(()));
+        assert_eq!(set_keys(&mut custom, &rotate, "alt+r"), Err(KeyError::Taken("Alt+R".into(), plugin.clone())));
+        assert_eq!(set_keys(&mut custom, &plugin, ""), Ok(()));
+        assert!(!custom.contains_key("plugin:demo__run"), "a plugin command without keys is not kept");
+    }
+
+    /// A shortcut file lists every command with its keys and reads back to
+    /// the same custom keys, which also survive the stored preferences.
+    #[test]
+    fn shortcut_files_round_trip() {
+        let custom: BTreeMap<String, String> = [
+            ("Move", "M"),
+            ("Pin", ""),
+            ("Offset", "WAF"),
+            ("Measure", "Ctrl+Q"),
+            ("plugin:demo__run", "Alt+R"),
+        ]
+        .into_iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+        let text = keymap_text(&custom);
+        assert!(text.starts_with('#'), "a header first");
+        assert!(text.lines().any(|l| l == "Place(Wall)=WA"), "commands keep their default keys in the file");
+        assert!(text.lines().any(|l| l == "Pin="));
+        assert_eq!(keymap_from_text(&text), custom);
+        // Lines with the default keys are no change.
+        assert!(keymap_from_text("Move=MV\nRotate=RO\n").is_empty());
+        let prefs = Preferences { shortcut_keys: custom.clone(), ..Default::default() };
+        let map = stored(&prefs);
+        assert_eq!(Preferences::read(|k| map.get(k).cloned(), 1.0).shortcut_keys, custom);
     }
 }

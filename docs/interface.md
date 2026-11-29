@@ -16,10 +16,10 @@ Dialogs open in the middle of the window and can be moved by dragging their titl
 
 ## Commands and their tooltips
 
-Every button in the ribbon and the quick access toolbar runs an *interface command*. So does every two-letter shortcut and every entry of the command palette. Each command defines, in one place:
+Every button in the ribbon and the quick access toolbar runs an *interface command*. So does every typed shortcut and every entry of the command palette. Each command defines, in one place:
 
 - its **name** and **icon**;
-- its **shortcut**: a Ctrl chord, or two letters typed while a view has the focus;
+- its **shortcut**: a Ctrl chord, or one to three letters (perhaps after Ctrl, Shift or Alt) typed while a view has the focus;
 - a **description** of what it does;
 - the **engine command** that makes the change. Scripts, the `ccad` command line and the MCP server call this same command (see the [automation guide](automation.md));
 - whether it **can run now**, and why not.
@@ -142,7 +142,7 @@ The engine's file commands (`project_open`, `project_save`, `ifc_import`, `ifc_e
 
 **Create Similar** (CS, also *Modify → Clipboard*) starts the tool that draws the selected element, with its type: a wall's wall tool, a door's door tool, a floor's sketch, a dimension's tool in its mode (aligned, linear, angular…), a detail line's tool in its line style. Several elements selected work when they are all of one type; the selection is cleared.
 
-Two-letter keys work while a view has the focus and no text field is being edited. The README lists them all. Each tooltip shows its own shortcut as well.
+Typed keys work while a view has the focus and no text field is being edited. The README lists them all. Each tooltip shows its own shortcut as well. By default a two-letter shortcut runs as soon as it is typed, as it always did. Shortcuts of one or three letters (`L`, `WAF`), and two-letter ones that a longer shortcut starts with, wait for **Enter** or **Space**; the status bar shows the keys typed so far and the commands they start. With *Run two-letter shortcuts at once* turned off (Preferences → Keyboard shortcuts), every shortcut waits for Enter or Space, so `W`, `WA` and `WAF` can all exist. Enter and Space run the keys only right after they are typed; otherwise they keep their usual job (Enter ends a spline, Space flips the selection). Esc drops the keys, and an optional timeout forgets them. A shortcut with a modifier (`Alt+W`, `Ctrl+Q`) runs as soon as it is complete.
 
 ## Navigating views
 
@@ -621,7 +621,7 @@ A title block draws the whole sheet: border, margins, the block itself, logos. I
 - **Drawing & navigation**: **Object snaps** choose where the drawing, Modify and measuring tools snap: *Snap to objects* turns object snaps on or off as a whole; *Every element in the view* makes them snap to everything the view draws (beams, footings, piles, components and the rest: the ends and corners of their lines, the middles of their sides and points on them), not only to walls, grids and outlines; and each kind of point has its own switch: endpoints and corners, midpoints, centers (columns, piles, pad footings, arcs and circles of imported drawings), intersections, perpendicular, tangent, the nearest point on a line, and the alignment guides. Free points still round to the zoom's increment. *Dragging in 3D views selects* (a left drag draws a selection box and Shift+drag orbits; off, the other way round) and *Trackpad scrolling pans the view*.
 - **File locations**: the *Macros folder* (the macro file dialogs start there and *Manage → Run Macro* lists its macros), the *Projects folder* (where Open, Import IFC, Import CAD and the first Save of a new project start; a saved project is saved again next to itself), the component library folders (*Add Folder…*, *Remove*) and the *Plugins folder* (see [Plugins](#plugins); not set, a `plugins` folder in the app's data folder), *Plugin developer mode* and the *Development folder* (see *Developing plugins* under [Plugins](#plugins)). The component library window's *Manage Folders…* opens this page. A folder that no longer exists is marked *Not found* and skipped.
 - **Saving**: the *Autosave* interval (off, or every 1, 2, 5, 10 or 15 minutes; see below) and how many recent projects the home screen lists.
-- **Keyboard shortcuts**: every command with its keys. Click a command's box and type two letters to give it new keys (they replace the old ones at once, in tooltips, the palette and views); keys another command already has are refused and the row says which. Leave the box empty to take the keys away, and *Default* brings back the original ones. Search finds a command by name or keys. Ctrl shortcuts, Delete and Esc are fixed.
+- **Keyboard shortcuts**: every command with its keys. Click a command's box and type one to three letters or digits, starting with a letter, optionally after `Ctrl+`, `Shift+` or `Alt+` (`L`, `WAF`, `Alt+WA`), to give it new keys (they replace the old ones at once, in tooltips, the palette and views); keys another command already has are refused and the row says which, and so are the standard Ctrl letters (S, Z, Y, C, V, X, O, N, P, W, A). Keys two commands share (from an imported file) are marked in red. Plugin commands are listed too. Leave the box empty to take the keys away, and *Default* brings back the original ones. Search finds a command by name or keys. The standard Ctrl shortcuts, Delete and Esc are fixed. Above the list, *Run two-letter shortcuts at once* (on by default) and *Forget typed keys after* (never by default) set how keys are typed, and *Import…* and *Export…* read and write a `keyboard-shortcuts.txt` file (one `CommandId=KEYS` line per command, `#` lines are comments) to carry the keys to another computer. *Restore defaults* brings back every key and both settings.
 
 ## Visual programming
 
@@ -717,7 +717,7 @@ The ribbon buttons, tab titles, scroll arrows, palette entries, browser rows, ho
 2. Add a variant to `UiCommand` in `crates/cc_app/src/commands.rs`. Then fill in its `icon`, `label`, `description` (an i18n key `cmd-desc-…` in every `.ftl` file), `shortcut` (if any), `engine` (the engine command's name), `badge`, `unavailable` (a localized reason for each state in which it cannot run), `selected` (for tools) and `run`. Add it to `UiCommand::all`.
 3. Place it in a ribbon group with `command_button` (large) or in a family of small buttons with `stacks` (`crates/cc_app/src/ribbon.rs`).
 
-The tooltip, enabling, the palette entry and a two-letter shortcut all follow from the command. Tests check that each engine name exists in the catalog, that shortcuts are unique, and that every command appears in the ribbon with an accessible name.
+The tooltip, enabling, the palette entry and a typed shortcut all follow from the command. Tests check that each engine name exists in the catalog, that shortcuts are unique, and that every command appears in the ribbon with an accessible name.
 
 ### Icons
 

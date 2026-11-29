@@ -16,10 +16,10 @@ Os diálogos abrem no meio da janela e podem ser movidos arrastando o título; n
 
 ## Comandos e suas dicas
 
-Todo botão do ribbon e da barra de acesso rápido executa um *comando da interface*. O mesmo vale para cada atalho de duas letras e cada item da paleta de comandos. Cada comando define, num só lugar:
+Todo botão do ribbon e da barra de acesso rápido executa um *comando da interface*. O mesmo vale para cada atalho digitado e cada item da paleta de comandos. Cada comando define, num só lugar:
 
 - seu **nome** e **ícone**;
-- seu **atalho**: uma combinação com Ctrl ou duas letras digitadas com o foco numa vista;
+- seu **atalho**: uma combinação com Ctrl ou de uma a três letras (talvez depois de Ctrl, Shift ou Alt) digitadas com o foco numa vista;
 - uma **descrição** do que faz;
 - o **comando do motor** que faz a alteração. Scripts, a linha de comando `ccad` e o servidor MCP chamam esse mesmo comando (veja o [guia de automação](automacao.md));
 - se ele **pode rodar agora** e, se não puder, por quê.
@@ -142,7 +142,7 @@ Os comandos de arquivo do motor (`project_open`, `project_save`, `ifc_import`, `
 
 **Criar semelhante** (CS, também em *Modificar → Área de transferência*) inicia a ferramenta que desenha o elemento selecionado, com o seu tipo: a ferramenta de parede de uma parede, a de porta de uma porta, o esboço de um piso, a de cota no seu modo (alinhada, linear, angular…), a de linha de detalhe no seu estilo de linha. Vários elementos selecionados funcionam quando são todos de um mesmo tipo; a seleção é limpa.
 
-As teclas de duas letras funcionam com o foco numa vista e nenhum campo de texto em edição. O README lista todas elas, e cada dica mostra também o seu atalho.
+As teclas digitadas funcionam com o foco numa vista e nenhum campo de texto em edição. O README lista todas elas, e cada dica mostra também o seu atalho. Por padrão, um atalho de duas letras executa assim que é digitado, como sempre. Atalhos de uma ou três letras (`L`, `WAF`), e os de duas letras com que um atalho mais longo começa, esperam **Enter** ou **Espaço**; a barra de status mostra as teclas digitadas até ali e os comandos que elas começam. Com *Executar atalhos de duas letras na hora* desligado (Preferências → Teclas de atalho), todo atalho espera Enter ou Espaço, e assim `W`, `WA` e `WAF` podem existir juntos. Enter e Espaço executam as teclas só logo depois de digitadas; senão fazem o de sempre (Enter termina uma spline, Espaço vira a seleção). Esc descarta as teclas, e um tempo limite opcional as esquece. Um atalho com modificador (`Alt+W`, `Ctrl+Q`) executa assim que fica completo.
 
 ## Navegando nas vistas
 
@@ -621,7 +621,7 @@ O carimbo desenha a folha inteira: borda, margens, o próprio carimbo, logotipos
 - **Desenho e navegação**: **Snap a objetos** escolhe onde as ferramentas de desenho, de Modificar e de medir fazem snap: *Snap a objetos* liga ou desliga todos de uma vez; *Todos os elementos da vista* faz o snap valer em tudo o que a vista desenha (vigas, sapatas, estacas, componentes e os demais: as pontas e os cantos das suas linhas, os meios dos seus lados e pontos sobre elas), não só em paredes, eixos e contornos; e cada tipo de ponto tem a sua opção: extremidades e cantos, pontos médios, centros (pilares, estacas, sapatas isoladas, arcos e círculos de desenhos importados), interseções, perpendicular, tangente, o ponto mais próximo na linha e as guias de alinhamento. Pontos livres continuam arredondados ao incremento do zoom. *Arrastar na vista 3D seleciona* (arrastar com o botão esquerdo desenha uma caixa de seleção e Shift+arrastar orbita; desligado, o contrário) e *Rolagem do trackpad move a vista*.
 - **Locais de arquivos**: a *Pasta de macros* (os diálogos de arquivo de macro começam nela e *Gerenciar → Executar macro* lista as macros dela), a *Pasta de projetos* (onde começam Abrir, Importar IFC, Importar CAD e o primeiro Salvar de um projeto novo; um projeto já salvo é salvo de novo ao lado dele mesmo), as pastas da biblioteca de componentes (*Adicionar pasta…*, *Remover*) e a *Pasta de plugins* (veja [Plugins](#plugins); sem definir, uma pasta `plugins` na pasta de dados do aplicativo), o *Modo de desenvolvedor de plugins* e a *Pasta de desenvolvimento* (veja *Desenvolvendo plugins* em [Plugins](#plugins)). O botão *Gerenciar pastas…* da janela da biblioteca de componentes abre esta página. Uma pasta que não existe mais aparece como *Não encontrada* e é ignorada.
 - **Salvamento**: o intervalo do *Salvamento automático* (desligado, ou a cada 1, 2, 5, 10 ou 15 minutos; veja abaixo) e quantos projetos recentes a tela inicial lista.
-- **Teclas de atalho**: todos os comandos com suas teclas. Clique na caixa de um comando e digite duas letras para dar novas teclas a ele (elas substituem as antigas na hora, nas dicas, na paleta e nas vistas); teclas que já são de outro comando são recusadas e a linha diz de qual. Deixe a caixa vazia para tirar as teclas, e *Padrão* traz de volta as originais. A busca acha um comando pelo nome ou pelas teclas. Atalhos com Ctrl, Delete e Esc são fixos.
+- **Teclas de atalho**: todos os comandos com suas teclas. Clique na caixa de um comando e digite de uma a três letras ou dígitos, começando por uma letra, com ou sem `Ctrl+`, `Shift+` ou `Alt+` antes (`L`, `WAF`, `Alt+WA`), para dar novas teclas a ele (elas substituem as antigas na hora, nas dicas, na paleta e nas vistas); teclas que já são de outro comando são recusadas e a linha diz de qual, assim como as letras padrão com Ctrl (S, Z, Y, C, V, X, O, N, P, W, A). Teclas que dois comandos compartilham (vindas de um arquivo importado) ficam marcadas em vermelho. Os comandos de plugins também aparecem. Deixe a caixa vazia para tirar as teclas, e *Padrão* traz de volta as originais. A busca acha um comando pelo nome ou pelas teclas. Os atalhos padrão com Ctrl, Delete e Esc são fixos. Acima da lista, *Executar atalhos de duas letras na hora* (ligado por padrão) e *Esquecer teclas digitadas após* (nunca, por padrão) definem como as teclas são digitadas, e *Importar…* e *Exportar…* leem e gravam um arquivo `keyboard-shortcuts.txt` (uma linha `IdDoComando=TECLAS` por comando; linhas com `#` são comentários) para levar as teclas a outro computador. *Restaurar padrões* traz de volta todas as teclas e os dois ajustes.
 
 ## Programação visual
 
@@ -717,7 +717,7 @@ Os botões do ribbon, os títulos das abas, as setas de rolagem, os itens da pal
 2. Acrescente uma variante a `UiCommand` em `crates/cc_app/src/commands.rs`. Depois preencha `icon`, `label`, `description` (uma chave i18n `cmd-desc-…` em todos os arquivos `.ftl`), `shortcut` (se houver), `engine` (o nome do comando do motor), `badge`, `unavailable` (um motivo traduzido para cada estado em que não pode rodar), `selected` (para ferramentas) e `run`. Inclua-o em `UiCommand::all`.
 3. Coloque-o num grupo do ribbon com `command_button` (grande) ou numa família de botões pequenos com `stacks` (`crates/cc_app/src/ribbon.rs`).
 
-A dica, a habilitação, o item da paleta e um atalho de duas letras saem todos do comando. Os testes verificam que cada nome do motor existe no catálogo, que os atalhos não se repetem e que todo comando aparece no ribbon com nome acessível.
+A dica, a habilitação, o item da paleta e um atalho digitado saem todos do comando. Os testes verificam que cada nome do motor existe no catálogo, que os atalhos não se repetem e que todo comando aparece no ribbon com nome acessível.
 
 ### Ícones
 

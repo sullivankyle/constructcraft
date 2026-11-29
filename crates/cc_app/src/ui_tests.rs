@@ -1989,6 +1989,87 @@ fn preferences_change_shortcuts() {
     crate::commands::set_key_overrides(&Default::default());
 }
 
+/// Letters typed in a view, one frame each.
+fn type_keys(harness: &mut Harness<'static, AppState>, keys: &str) {
+    for ch in keys.chars() {
+        harness.input_mut().events.push(egui::Event::Text(ch.to_string()));
+        harness.run();
+    }
+}
+
+/// A harness running only the app's shortcuts.
+fn shortcut_harness(state: AppState) -> Harness<'static, AppState> {
+    themed_harness(state, egui::vec2(300.0, 200.0), egui::Theme::Light, |ui, state| {
+        crate::app::shortcuts(ui.ctx(), state);
+    })
+}
+
+/// Two-letter shortcuts run as soon as they are typed (the default, as
+/// before); with that preference off, W, A and Space start the wall tool,
+/// and Esc drops keys being typed without leaving the tool.
+#[test]
+fn typed_shortcuts_run_at_once_or_on_space() {
+    use crate::tools::Tool;
+    let wall = |h: &Harness<'static, AppState>| matches!(h.state().tool, Tool::Wall { .. });
+    let mut harness = shortcut_harness(sample_state());
+    assert!(harness.state().prefs.shortcut_immediate, "on by default");
+    type_keys(&mut harness, "wa");
+    assert!(wall(&harness), "WA runs at once");
+    assert!(harness.state().key_buffer.is_empty());
+
+    let mut state = sample_state();
+    state.prefs.shortcut_immediate = false;
+    let mut harness = shortcut_harness(state);
+    type_keys(&mut harness, "WA");
+    assert_eq!(harness.state().tool, Tool::Select, "WA waits for Enter or Space");
+    assert_eq!(harness.state().key_buffer.keys, "WA");
+    assert!(crate::commands::pending_keys(harness.state()).is_some(), "the status bar shows the keys");
+    harness.key_press(egui::Key::Space);
+    harness.run();
+    assert!(wall(&harness), "Space runs it");
+    assert!(harness.state().key_buffer.is_empty());
+    // Esc drops the keys being typed; the tool stays.
+    type_keys(&mut harness, "DI");
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert!(harness.state().key_buffer.is_empty());
+    assert!(wall(&harness), "Esc only dropped the keys");
+    // Enter runs the keys too; keys that are no shortcut leave Enter alone.
+    harness.state_mut().set_tool(Tool::Select);
+    type_keys(&mut harness, "QZ");
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    assert_eq!(harness.state().tool, Tool::Select);
+    type_keys(&mut harness, "WA");
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    assert!(wall(&harness), "Enter runs it");
+}
+
+/// Keys typed into a text field never run a shortcut, whether two-letter
+/// shortcuts run at once or wait for Space.
+#[test]
+fn shortcuts_are_ignored_while_a_text_field_has_focus() {
+    for immediate in [true, false] {
+        let mut state = sample_state();
+        state.prefs.shortcut_immediate = immediate;
+        let (mut text, mut focused) = (String::new(), false);
+        let mut harness = themed_harness(state, egui::vec2(300.0, 200.0), egui::Theme::Light, move |ui, state| {
+            crate::app::shortcuts(ui.ctx(), state);
+            let r = ui.text_edit_singleline(&mut text);
+            if !focused {
+                r.request_focus();
+                focused = true;
+            }
+        });
+        type_keys(&mut harness, "WA");
+        harness.key_press(egui::Key::Space);
+        harness.run();
+        assert_eq!(harness.state().tool, crate::tools::Tool::Select, "immediate: {immediate}");
+        assert!(harness.state().key_buffer.is_empty(), "immediate: {immediate}");
+    }
+}
+
 #[test]
 fn preferences_snapshots() {
     if !snapshots_requested() {

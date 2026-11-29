@@ -2369,6 +2369,11 @@ pub fn status_bar(ui: &mut Ui, state: &mut AppState) {
             ui.label(RichText::new(t!("status-angle", "value" => state.typed.angle)).strong());
             ui.separator();
         }
+        // The keys being typed toward a shortcut, and the commands they start.
+        if let Some(pending) = crate::commands::pending_keys(state) {
+            ui.label(RichText::new(pending).strong());
+            ui.separator();
+        }
         let n = state.selection.len();
         if n > 0 {
             // The count opens the selection's filter by category.

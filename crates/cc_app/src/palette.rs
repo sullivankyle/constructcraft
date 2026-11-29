@@ -201,7 +201,8 @@ fn engine_entries(palette: &Palette) -> impl Iterator<Item = Entry> + '_ {
         action: Action::Engine(i),
         label: command.name.to_string(),
         detail: command.description.clone(),
-        shortcut: None,
+        // A plugin command the user gave keys.
+        shortcut: crate::commands::plugin_shortcut(&command.name),
         icon: Icon::MacroRun,
         badge: None,
         why: None,

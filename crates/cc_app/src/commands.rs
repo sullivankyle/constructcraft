@@ -11,13 +11,14 @@ use crate::t;
 use crate::tools::{ComponentGroup, DimensionMode, Tool};
 use cc_core::{Category, ViewCategory};
 
-/// The user's two-letter keys by command id (empty: no keys), as
-/// Preferences → Shortcuts sets them; `preferences::sync_look` keeps it in
-/// step with the preferences.
+/// The user's keys by command id (empty: no keys), as Preferences →
+/// Shortcuts sets them (see [`crate::keymap::Shortcut`] for their form);
+/// plugin commands are kept as `plugin:<command name>`.
+/// `preferences::sync_look` keeps it in step with the preferences.
 static KEY_OVERRIDES: std::sync::RwLock<std::collections::BTreeMap<String, String>> =
     std::sync::RwLock::new(std::collections::BTreeMap::new());
 
-/// Use `keys` (command id → two letters, or empty) as the custom shortcuts.
+/// Use `keys` (command id → shortcut text, or empty) as the custom shortcuts.
 pub fn set_key_overrides(keys: &std::collections::BTreeMap<String, String>) {
     if let Ok(mut current) = KEY_OVERRIDES.write()
         && *current != *keys
@@ -26,9 +27,118 @@ pub fn set_key_overrides(keys: &std::collections::BTreeMap<String, String>) {
     }
 }
 
-/// Two ASCII capital letters, the form of the keys typed in a view.
+/// Two ASCII capital letters, the form of the default keys typed in a view
+/// (the commands whose keys may change have these or none).
 pub fn is_letter_keys(keys: &str) -> bool {
     keys.len() == 2 && keys.chars().all(|c| c.is_ascii_uppercase())
+}
+
+/// The prefix of a plugin command's id among the custom keys.
+pub const PLUGIN_PREFIX: &str = "plugin:";
+
+/// What a shortcut runs: an interface command or a plugin's command (by
+/// its engine name, which opens its form).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    Command(UiCommand),
+    Plugin(String),
+}
+
+impl Target {
+    /// The id its custom keys are kept under.
+    pub fn id(&self) -> String {
+        match self {
+            Target::Command(c) => c.id(),
+            Target::Plugin(name) => format!("{PLUGIN_PREFIX}{name}"),
+        }
+    }
+
+    pub fn label(&self, state: &AppState) -> String {
+        match self {
+            Target::Command(c) => c.label(state),
+            Target::Plugin(name) => name.clone(),
+        }
+    }
+
+    /// The keys it has before any change by the user.
+    pub fn default_shortcut(&self) -> Option<&'static str> {
+        match self {
+            Target::Command(c) => c.default_shortcut(),
+            Target::Plugin(_) => None,
+        }
+    }
+
+    /// Whether the user may change its keys.
+    pub fn customizable(&self) -> bool {
+        match self {
+            Target::Command(c) => c.customizable(),
+            Target::Plugin(_) => true,
+        }
+    }
+}
+
+/// The keys a plugin command has (`None`: none).
+pub fn plugin_shortcut(name: &str) -> Option<String> {
+    if !cc_engine::extension::is_extension_name(name) {
+        return None;
+    }
+    let keys = KEY_OVERRIDES.read().ok()?.get(&format!("{PLUGIN_PREFIX}{name}")).cloned()?;
+    (!keys.is_empty()).then_some(keys)
+}
+
+/// Every shortcut typed in the views and what it runs: the commands whose
+/// keys may change (the fixed Ctrl chords, Delete and Space are read
+/// elsewhere) and the plugin commands the user gave keys.
+pub fn bindings() -> Vec<(crate::keymap::Shortcut, Target)> {
+    use crate::keymap::Shortcut;
+    let mut list: Vec<(Shortcut, Target)> = UiCommand::all()
+        .into_iter()
+        .filter(|c| c.customizable())
+        .filter_map(|c| Some((Shortcut::parse(&c.shortcut()?)?, Target::Command(c))))
+        .collect();
+    if let Ok(keys) = KEY_OVERRIDES.read() {
+        for (id, text) in keys.iter() {
+            if let Some(name) = id.strip_prefix(PLUGIN_PREFIX)
+                && let Some(shortcut) = Shortcut::parse(text)
+            {
+                list.push((shortcut, Target::Plugin(name.to_string())));
+            }
+        }
+    }
+    list
+}
+
+/// Run what a shortcut names: a command when it can run (else why not, in
+/// the status bar), or a plugin command's form.
+pub fn invoke_target(state: &mut AppState, ctx: &egui::Context, target: &Target) {
+    match target {
+        Target::Command(command) => invoke(state, ctx, *command),
+        Target::Plugin(name) => crate::plugin_form::open(state, name),
+    }
+}
+
+/// The most shortcuts the status bar offers for the keys being typed.
+const MAX_OFFERED: usize = 6;
+
+/// The keys being typed and the shortcuts they start (`WA: WA Wall, WAF …`),
+/// for the status bar; `None` when no shortcut starts with them.
+pub fn pending_keys(state: &AppState) -> Option<String> {
+    let buffer = &state.key_buffer;
+    if buffer.is_empty() || !buffer.fresh {
+        return None;
+    }
+    let bindings = bindings();
+    let mut found = crate::keymap::candidates(&bindings, buffer);
+    if found.is_empty() {
+        return None;
+    }
+    found.sort_by(|a, b| a.0.keys.len().cmp(&b.0.keys.len()).then_with(|| a.0.keys.cmp(&b.0.keys)));
+    let mut offered: Vec<String> =
+        found.iter().take(MAX_OFFERED).map(|(s, t)| format!("{} {}", s.text(), t.label(state))).collect();
+    if found.len() > MAX_OFFERED {
+        offered.push("…".to_string());
+    }
+    Some(t!("status-shortcut-pending", "keys" => buffer.text(), "commands" => offered.join(", ")))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -535,7 +645,7 @@ impl UiCommand {
         all
     }
 
-    /// The command a two-letter key sequence runs.
+    /// The command whose shortcut is `keys` (its text, as `WA` or `Ctrl+Q`).
     pub fn from_keys(keys: &str) -> Option<UiCommand> {
         Self::all().into_iter().find(|c| c.shortcut().as_deref() == Some(keys))
     }
@@ -1240,8 +1350,8 @@ impl UiCommand {
         }
     }
 
-    /// Keyboard shortcut: a Ctrl chord or a two-letter sequence typed in a
-    /// view; two-letter keys follow the user's choices (Preferences →
+    /// Keyboard shortcut: a Ctrl chord or letters (one to three, perhaps after a modifier) typed in a
+    /// view; those follow the user's choices (Preferences →
     /// Shortcuts).
     pub fn shortcut(self) -> Option<String> {
         let default = self.default_shortcut();

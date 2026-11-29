@@ -243,8 +243,8 @@ pub struct AppState {
     pub hint: StatusHint,
     /// Cursor position in the active 2D view's coordinates.
     pub cursor: Option<glam::DVec2>,
-    /// Typed shortcut letters (e.g. "WA").
-    pub key_buffer: String,
+    /// The keys typed toward a shortcut (e.g. "WA").
+    pub key_buffer: crate::keymap::KeyBuffer,
     /// Typed length for the wall tool.
     pub typed: crate::tools::TypedInput,
     /// Default height for new walls.
@@ -394,7 +394,7 @@ impl AppState {
             message: String::new(),
             hint: StatusHint::default(),
             cursor: None,
-            key_buffer: String::new(),
+            key_buffer: Default::default(),
             typed: Default::default(),
             wall_height: 3.0,
             hosted_sill: None,
