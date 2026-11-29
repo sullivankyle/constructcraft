@@ -66,9 +66,10 @@
 //!   up in the current language each time they are listed;
 //! - UI hints on command parameters, checked when a command registers: `ui`
 //!   (`length` on a number, `element`/`level`/`view`/`type` on an integer,
-//!   `elements`/`point` on an array, `material`, `save_path` and
+//!   `elements`/`point`/`views` on an array, `material`, `save_path` and
 //!   `open_path` on a string), `category` (with `element`, `elements` or
-//!   `type`), `extensions` (with `save_path` or `open_path`), `enum_labels`
+//!   `type`; a view kind with `views`), `checked` (`all` or `none`, with
+//!   `views`), `extensions` (with `save_path` or `open_path`), `enum_labels`
 //!   (one per `enum` value) and `title`;
 //! - files without the `files` permission: the path a command's
 //!   `save_path` argument names may be written, and an `open_path` one read,

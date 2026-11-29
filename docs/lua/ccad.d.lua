@@ -271,6 +271,7 @@ function ccad.test.ok(value, msg) end
 ---| "point"     # an array: a point [x, y]
 ---| "level"     # an integer: a level id
 ---| "view"      # an integer: a view id
+---| "views"     # an array: view ids, checked in a list (`category`: a view kind such as "sheet")
 ---| "type"      # an integer: a type id (`category` narrows it)
 ---| "material"  # a string: a material name
 ---| "save_path" # a string: a file to write (granted to the command)
@@ -288,7 +289,8 @@ function ccad.test.ok(value, msg) end
 ---@field maximum? number
 ---@field items? table
 ---@field ui? ccad.ParamUi
----@field category? string With `element`, `elements` or `type`.
+---@field category? string With `element`, `elements` or `type`; with `views`, a view kind (`sheet`, `floor_plan`…).
+---@field checked? "all"|"none" With `views`: whether its list starts with every row checked (default "none").
 ---@field extensions? string[] With `save_path` or `open_path`: without the dot.
 
 ---The parameters of a command: a JSON Schema object.

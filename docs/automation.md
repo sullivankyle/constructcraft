@@ -582,7 +582,7 @@ The `ccad` table:
 
 Arguments and results are JSON: objects are tables with string keys, arrays are sequences (`{ 0, 0 }` is a point), `end` is a Lua keyword and is written `["end"]`. A whole number computed with `/` (which always gives a float in Lua) is sent as an integer, so `10 / 2` works where an id or count is expected.
 
-**The sandbox.** Scripts run in a restricted Lua: the `table`, `string`, `math`, `utf8` and `coroutine` libraries and the base functions, without `io`, `os`, `debug`, `package`, `require`, `load`, `dofile` or `loadfile`. A script reaches the project only through commands, and files only through the commands that read or write them. A run has a budget of 500 million Lua instructions, 60 seconds and 256 MB of memory (string functions count by the size of their text, pattern matching by its steps, and `string.rep` and `string.gsub` make at most 16 MB); past them it stops with a `script` error (catching that error with `pcall` does not keep the script going). Each command a script runs is its own undo step.
+**The sandbox.** Scripts run in a restricted Lua: the `table`, `string`, `math`, `utf8` and `coroutine` libraries and the base functions, without `io`, `os`, `debug`, `package`, `require`, `load`, `dofile` or `loadfile`. A script reaches the project only through commands, and files only through the commands that read or write them. For the date and time, run the query command `clock_now`: `ccad.run("clock_now", {})` returns the computer's local time as `local` (`2026-11-28T16:45:00-08:00`), `date` (`2026-11-28`), `time` (`16:45`), `second`, `offset` (`-08:00`) and `zone` (such as `America/Los_Angeles`, or `ccad.null` when the system's time zone cannot be read, the values then being UTC), plus `utc` (`2026-11-29T00:45:00Z`) and `unix` (seconds since 1970); `local` is a Lua keyword, so read it as `now["local"]`. Plugins need no permission for it: it only reads the clock. A run has a budget of 500 million Lua instructions, 60 seconds and 256 MB of memory (string functions count by the size of their text, pattern matching by its steps, and `string.rep` and `string.gsub` make at most 16 MB); past them it stops with a `script` error (catching that error with `pcall` does not keep the script going). Each command a script runs is its own undo step.
 
 ## Visual programming graphs
 
@@ -783,12 +783,13 @@ A text that is exactly `%key%` is looked up when it is shown, in the current lan
 | `point` | `array` | a point `[x, y]` |
 | `level` | `integer` | a level id |
 | `view` | `integer` | a view id |
+| `views` | `array` | view ids, checked in a list (`category` narrows it to a view kind; `checked` is `"all"` or `"none"`) |
 | `type` | `integer` | a type id (`category` narrows it) |
 | `material` | `string` | a material name |
 | `save_path` | `string` | a file to write (the app's save dialog); the command may write it |
 | `open_path` | `string` | a file to read (the app's open dialog); the command may read it |
 
-`category` (a category name) goes only with `element`, `elements` and `type`; `extensions` (1 to 16 lowercase extensions of 1 to 16 letters or digits, without the dot, such as `{ "idf", "epw" }`) only with `save_path` and `open_path`; `enum_labels` gives a label to each value of `enum` (as many strings); `title` is a short name for the parameter.
+`category` (a category name) goes only with `element`, `elements` and `type`, and with `views` it is a view kind (`floor_plan`, `ceiling_plan`, `three_d`, `elevation`, `section`, `legend`, `drafting`, `schedule`, `diagram` or `sheet`); `checked` (`"all"` or `"none"`, the default) goes only with `views` and says whether its list starts with every row checked; `extensions` (1 to 16 lowercase extensions of 1 to 16 letters or digits, without the dot, such as `{ "idf", "epw" }`) only with `save_path` and `open_path`; `enum_labels` gives a label to each value of `enum` (as many strings); `title` is a short name for the parameter.
 
 ```lua
 params = { properties = {
@@ -797,6 +798,21 @@ params = { properties = {
   side = { type = "string", enum = { "north", "south" }, enum_labels = { "%north%", "%south%" } },
 } }
 ```
+
+**A list of views to check.** A `views` parameter shows, in the app's form, every view of its `category` in the open project, read when the form opens (so it always lists the current ones): sheets as "number – name", by number with its digits read as numbers (A2 before A10), other views by name. Each row has a checkbox; a click selects a row, Ctrl+click adds or takes out one, Shift+click selects a range, and Space checks the selected rows (or unchecks them when all are checked); *Select All*, *Select None*, *Check All* and *Check None* sit above the list. The command gets the ids checked, in the list's order, as an array; a required `views` parameter needs at least one. From JSON, macros, `ccad run` or MCP the command just gets the array it is given. A print command, for example:
+
+```lua
+ccad.command { name = "print_sheets", kind = "query",
+  params = { properties = {
+    sheets = { type = "array", ui = "views", category = "sheet", checked = "all", title = "%param.sheets%" },
+  }, required = { "sheets" } },
+  run = function(args)
+    local today = ccad.run("clock_now", {}).date   -- the computer's local date, "2026-11-28"
+    for _, id in ipairs(args.sheets) do print(ccad.run("view_get", { view = id }).name .. " " .. today) end
+  end }
+```
+
+`views` and `checked` are newer than Plugin API 3 itself (the plugin API version stays 3): a build without them refuses such a command when the plugin loads (`ui "views"`), so a plugin that uses them should set its `min_app` in the community index to the first release that has them (the one after 0.15.0).
 
 **Plugin data.** A plugin keeps its own data in the project, on elements or on the project itself, saved in the `.ccad` file (the commands `plugin_data_get`, `plugin_data_set` and `plugin_data_list` of the [command reference](commands.md)):
 

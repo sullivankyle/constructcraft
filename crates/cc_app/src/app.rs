@@ -316,6 +316,8 @@ pub(crate) fn shortcuts(ctx: &egui::Context, state: &mut AppState) {
         let keys = (i.key_pressed(Key::Escape), i.key_pressed(Key::Delete), i.key_pressed(Key::Backspace));
         (keys.0, keys.1, keys.2, i.key_pressed(Key::Space), i.events.clone())
     });
+    // An open plugin form keeps Space for its checklists.
+    let space = space && !crate::plugin_form::is_shown(state);
     // Space turns or flips the selection (tools use it for their own preview).
     if space && state.tool == Tool::Select && state.selection.is_empty() && crate::section_mark::flip(state) {
         // The selected section mark was flipped.
