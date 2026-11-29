@@ -1641,13 +1641,15 @@ fn views_field(ui: &mut Ui, field: &mut Field, fmt: &Fmt) {
             ui.label(theme::muted(t!("pform-views-none")));
             return;
         }
-        // Space, taken before the rows are drawn so that one of their
-        // checkboxes having the focus does not toggle it as a click; any
-        // other widget with the focus (a text field, a button) keeps it.
-        let boxes_key = egui::Id::new(("pform-views-boxes", field.name.as_str()));
-        let boxes: Vec<egui::Id> = ui.data(|d| d.get_temp(boxes_key)).unwrap_or_default();
+        // Space belongs to the list while the focus is on one of its rows or
+        // checkboxes (a clicked row takes it), or on nothing; any other
+        // widget with the focus (a text field, a button) keeps it. It is
+        // taken before the rows are drawn, so the focused one does not also
+        // read it as a click.
+        let own_key = egui::Id::new(("pform-views-widgets", field.name.as_str()));
+        let own: Vec<egui::Id> = ui.data(|d| d.get_temp(own_key)).unwrap_or_default();
         let focus = ui.memory(|m| m.focused());
-        let free = focus.is_none_or(|f| boxes.contains(&f)) && !field.selected.is_empty();
+        let free = focus.is_none_or(|f| own.contains(&f)) && !field.selected.is_empty();
         if free && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space)) {
             field.toggle_selected(fmt);
         }
@@ -1668,7 +1670,8 @@ fn views_field(ui: &mut Ui, field: &mut Field, fmt: &Fmt) {
                         toggled = Some((*id, on));
                     }
                     let size = egui::vec2(ui.available_width(), r.rect.height().max(ui.spacing().interact_size.y));
-                    let (rect, row) = ui.allocate_exact_size(size, egui::Sense::CLICK);
+                    let (rect, row) = ui.allocate_exact_size(size, egui::Sense::click());
+                    drawn.push(row.id);
                     let fill = match (selected, row.hovered()) {
                         (true, _) => Some(PALETTE.accent_soft),
                         (false, true) => Some(PALETTE.hover),
@@ -1684,6 +1687,7 @@ fn views_field(ui: &mut Ui, field: &mut Field, fmt: &Fmt) {
                     let kind = egui::WidgetType::SelectableLabel;
                     row.widget_info(|| egui::WidgetInfo::selected(kind, true, selected, label));
                     if row.clicked() {
+                        row.request_focus();
                         clicked = Some(*id);
                     }
                 });
@@ -1696,7 +1700,7 @@ fn views_field(ui: &mut Ui, field: &mut Field, fmt: &Fmt) {
         if let Some((id, on)) = toggled {
             field.check(&[id], on, fmt);
         }
-        ui.data_mut(|d| d.insert_temp(boxes_key, drawn));
+        ui.data_mut(|d| d.insert_temp(own_key, drawn));
         ui.label(RichText::new(t!("pform-views-tip")).size(12.0).color(PALETTE.text_faint));
     });
 }

@@ -4088,8 +4088,13 @@ fn plugin_form_checks_sheets_in_a_list() {
     harness.get_by_role_and_label(Role::Button, &t!("pform-run-again")).click();
     harness.run();
     assert_eq!(checked(&harness), Some(json!([a1, a10])), "kept");
-    harness.get_by_role_and_label(Role::Button, &t!("pform-select-all")).click();
+    // The list has the keyboard: one of its rows has the focus.
+    harness.get_by_role_and_label(Role::Button, "A2 – Plans").focus();
     harness.run();
+    harness.get_by_role_and_label(Role::Button, &t!("pform-select-all")).click_accesskit();
+    harness.run();
+    let selected = form_field(harness.state(), "sheets").selected;
+    assert_eq!(selected, rows.iter().copied().collect::<std::collections::BTreeSet<u64>>(), "Select All");
     harness.key_press(egui::Key::Space);
     harness.run();
     assert_eq!(checked(&harness), Some(json!(rows)), "Space checks the selected rows");
