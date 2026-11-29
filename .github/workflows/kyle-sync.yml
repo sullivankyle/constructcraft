@@ -1,0 +1,60 @@
+# Kyle's fork upkeep, daily (not part of upstream; lives only on kyle-build, the fork's default
+# branch, because GitHub runs scheduled workflows only from the default branch).
+# Syncs main from upstream, rebases each feat/* branch onto upstream/main (retiring those upstream
+# merged into main), and rebuilds kyle-build on upstream/main; the push of
+# kyle-build starts the Kyle build workflow. Each failure opens (or updates) an issue labeled
+# kyle-sync: that is the only point a person or Claude is needed. See .github/kyle/sync.sh.
+name: Kyle sync
+
+on:
+  schedule:
+    - cron: "17 9 * * *" # daily, 09:17 UTC (about 01:17 Pacific)
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print the pushes instead of running them
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: kyle-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync and rebuild
+    runs-on: ubuntu-24.04
+    steps:
+      # KYLE_SYNC_TOKEN: a fine-grained token on this repo with Contents and Workflows (read and
+      # write). GITHUB_TOKEN cannot push commits that touch .github/workflows, which main (from
+      # upstream) and every rebuild of kyle-build do, and its pushes would not start Kyle build.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: kyle-build
+          fetch-depth: 0
+          token: ${{ secrets.KYLE_SYNC_TOKEN }}
+      - name: Sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          FAILURES: ${{ runner.temp }}/failures.tsv
+        run: |
+          git config user.name "kyle-sync"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config rerere.enabled true
+          bash .github/kyle/sync.sh
+      - name: Report failures as issues
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f="${{ runner.temp }}/failures.tsv"
+          if [[ "${{ job.status }}" != success && ! -s $f ]]; then
+            printf 'kyle-sync: the sync run failed\tThe sync script stopped unexpectedly; see the run log.\n' > "$f"
+          fi
+          bash .github/kyle/report.sh "$f"
+          if [[ -s $f ]]; then echo "::error::$(wc -l < "$f") failure(s); issues opened or updated"; exit 1; fi

@@ -1,0 +1,56 @@
+# Kyle check: upstream's checks (fmt, clippy -D warnings, nextest, optional doctests) on one
+# branch, Linux only. Lives on kyle-build (the default branch) so feature branches never carry it.
+# Run: gh workflow run kyle-check.yml -R sullivankyle/constructcraft --ref refs/heads/kyle-build -f branch=<branch>
+name: Kyle check
+run-name: Kyle check ${{ inputs.branch }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to check
+        required: true
+      doctests:
+        description: Also run the doctests
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kyle-check-${{ inputs.branch }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: kyle-check
+          cache-on-failure: true
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-nextest
+      # Every step runs even when an earlier one failed, so one run reports all problems.
+      - name: fmt
+        if: ${{ !cancelled() }}
+        run: cargo fmt --all -- --check
+      - name: clippy
+        if: ${{ !cancelled() }}
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: nextest
+        if: ${{ !cancelled() }}
+        run: cargo nextest run --workspace --locked --profile ci
+      - name: doctests
+        if: ${{ !cancelled() && inputs.doctests }}
+        run: cargo test --workspace --doc --locked
