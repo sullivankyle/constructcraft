@@ -2126,7 +2126,7 @@ No parameters.
 
 ### `elements_turn`
 
-*edit* — Turn elements a quarter: components and columns rotate 90° about their insertion point; doors and windows flip to the other side of their wall; walls swap their exterior and interior sides as `wall_flip` does, their doors, windows and niches going with them, selected or not (the Space key on a selection), in the same undo step. Others, pinned elements and walls that cannot be flipped (`not_flipped`) are left alone.
+*edit* — Turn elements a quarter: components and columns rotate 90° about their insertion point; doors and windows flip to the other side of their wall; walls swap their exterior and interior sides as `wall_flip` does, their doors, windows and niches going with them, selected or not (the Space key on a selection), in the same undo step; section marks that reference a view turn to look the other way. Others, pinned elements and walls that cannot be flipped (`not_flipped`) are left alone.
 
 | Parameter | Type | | Description |
 |---|---|---|---|
@@ -3562,23 +3562,23 @@ No parameters.
 
 ### `section_reference_create`
 
-*edit* â€” Draw a section mark that stands for an existing drafting view instead of cutting the model (a typical detail drawn in 2D): a line between two heads in a floor or ceiling plan, a section or an elevation, drawn as its section mark type says, with no far extent. The heads read the drafting view's number on its sheet and the sheet's number (its letter over a dash while it is on no sheet), and a double click on the mark opens the drafting view. Any number of marks, in one view or in several, may stand for the same drafting view. The mark is an element of its view (category `viewmark`): `element_set` moves its ends or changes its `target` (`params`), `elements_delete` deletes it, deleting its view deletes it, and deleting the drafting view deletes every mark standing for it.
+*edit* — Draw a section mark that stands for another existing view instead of cutting the model (typically a 2D detail in a drafting view): a line between two heads in a floor or ceiling plan, a section, an elevation, a detail view or a drafting view, drawn as its section mark type says, with no far extent. The target may be a drafting view, a floor or ceiling plan, a section, an elevation or a detail view (not a sheet, schedule, legend, diagram or 3D view, nor the mark's own view). The heads read the target's number on its sheet and the sheet's number (its letter over a dash while it is on no sheet), and a double click on the mark opens the target. Any number of marks, in one view or in several, may stand for the same view. The mark is an element of its view (category `viewmark`): `element_set` moves its ends or changes its `target` (`params`), `elements_turn` flips it, `elements_delete` deletes it, deleting its view deletes it, and deleting the target deletes every mark standing for it.
 
 | Parameter | Type | | Description |
 |---|---|---|---|
 | `end` | [x, y] | required | End of the line; the heads look to its right, seen from the start. |
 | `start` | [x, y] | required | Start of the mark's line, in the view's drawing coordinates (meters; in sections and elevations `y` is the height). |
-| `target` | id or name | required | The drafting view the mark stands for (id or name). |
-| `view` | id or name | required | The view the mark is drawn in (id or name): a floor or ceiling plan, a section or an elevation. |
+| `target` | id or name | required | The view the mark stands for (id or name): a drafting view, a plan, a section, an elevation or a detail view. |
+| `view` | id or name | required | The view the mark is drawn in (id or name): a floor or ceiling plan, a section, an elevation, a detail view or a drafting view. |
 | `type` | id or name | optional | Section mark type the mark is drawn with, id or name (default: the project's first section mark type). |
 
 ### `section_references_list`
 
-*query* â€” The section marks that stand for drafting views: those drawn in `view`, those standing for `target`, or all of them. Each gives its element id, its view, its drafting view, its ends and what its heads read (`number` and `sheet`).
+*query* — The section marks that stand for other views: those drawn in `view`, those standing for `target`, or all of them. Each gives its element id, its view, its target, its ends and what its heads read (`number` and `sheet`).
 
 | Parameter | Type | | Description |
 |---|---|---|---|
-| `target` | id or name | optional | Only the marks standing for this drafting view (id or name). |
+| `target` | id or name | optional | Only the marks standing for this view (id or name). |
 | `view` | id or name | optional | Only the marks drawn in this view (id or name). |
 
 ### `sun_position`

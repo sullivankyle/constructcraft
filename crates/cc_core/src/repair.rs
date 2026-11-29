@@ -499,7 +499,7 @@ impl Project {
                         ElementKind::CadImport(c) => self.view(c.view).is_some(),
                         ElementKind::DetailLine(l) => self.view(l.view).is_some(),
                         ElementKind::DetailComponent(c) => self.view(c.view).is_some(),
-                        // A reference mark needs a view that holds it and a drafting view to stand for.
+                        // A reference mark needs a view that holds it and another view to stand for.
                         ElementKind::SectionReference(r) => {
                             let section = crate::view_mark::MarkKind::Section;
                             self.section_reference_fits(r)

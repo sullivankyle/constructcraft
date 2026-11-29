@@ -108,7 +108,7 @@ pub enum ElementKind {
     Pile(crate::pile::Pile),
     /// A 2D component placed in one view (construction details).
     DetailComponent(Box<crate::detail_component::DetailComponent>),
-    /// A section mark in one view standing for a drafting view (see
+    /// A section mark in one view standing for another view (see
     /// [`crate::section_ref`]); its type is a section mark type.
     SectionReference(crate::section_ref::SectionReference),
 }

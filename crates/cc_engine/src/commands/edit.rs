@@ -125,7 +125,7 @@ fn patched(
     }
     match &kind {
         cc_core::ElementKind::BarTag(t) => super::bar_marks::check_tag(p, t)?,
-        // A reference mark's ends, view and drafting view.
+        // A reference mark's ends, view and target.
         cc_core::ElementKind::SectionReference(r) => super::section_ref::check(p, r)?,
         cc_core::ElementKind::Wall(w) => {
             super::create::check_bulge(w.bulge)?;

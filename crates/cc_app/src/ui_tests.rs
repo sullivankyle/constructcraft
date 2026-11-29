@@ -4884,8 +4884,9 @@ fn double_clicking_section_and_elevation_marks_opens_their_views() {
 
 /// The Section tool with a drafting view picked in its options places a
 /// mark standing for that view (an element of the plan, selected); a
-/// second mark in the same plan stands for the same view, and a double
-/// click on a mark opens the drafting view.
+/// second mark in the same plan stands for the same view, Space flips it,
+/// its end grip moves its end, and a double click on a mark opens the
+/// drafting view.
 #[test]
 fn section_marks_reference_a_drafting_view_and_open_it() {
     let mut state = sample_state();
@@ -4902,8 +4903,10 @@ fn section_marks_reference_a_drafting_view_and_open_it() {
         let Some(view) = state.active_view.and_then(|v| state.project().view(v).cloned()) else { return };
         if state.tool == crate::tools::Tool::Section {
             crate::section_mark::reference_tool(ui, &resp, &painter, state, &view, &xf);
-        } else if let Some(drawing) = state.drawing(view.id) {
-            crate::section_mark::open(&resp, state, &xf, &drawing);
+        } else if let Some(drawing) = state.drawing(view.id)
+            && !crate::section_mark::open(&resp, state, &xf, &drawing)
+        {
+            crate::section_mark::reference_grips(ui, &resp, &painter, state, &xf, &drawing);
         }
     });
     harness.run();
@@ -4917,6 +4920,10 @@ fn section_marks_reference_a_drafting_view_and_open_it() {
     let click = |h: &mut Harness<'static, AppState>, p: glam::DVec2| {
         press(h, screen(p), true);
         press(h, screen(p), false);
+    };
+    let ends = |state: &AppState, id: cc_core::ElementId| match state.project().element(id).map(|e| &e.kind) {
+        Some(cc_core::ElementKind::SectionReference(r)) => Some((r.start, r.end)),
+        _ => None,
     };
     let marks = |state: &AppState| {
         let p = state.project();
@@ -4937,9 +4944,26 @@ fn section_marks_reference_a_drafting_view_and_open_it() {
     assert_eq!((r.view, r.target), (plan, detail));
     assert_eq!(harness.state().project().view(detail).map(|v| v.category()), Some(cc_core::ViewCategory::Drafting));
 
-    // A double click on the first mark's head opens the drafting view.
+    // Space (the selection's turn) flips the second mark: its ends swap.
+    let second = *harness.state().selection.iter().next().expect("the second mark, selected");
+    let (a, b) = (glam::DVec2::new(-12.0, -4.0), glam::DVec2::new(-8.0, -4.0));
+    assert_eq!(ends(harness.state(), second), Some((a, b)));
+    assert!(crate::tools::rotate_selection(harness.state_mut()));
+    assert_eq!(ends(harness.state(), second), Some((b, a)));
+
+    // Its start grip (now at -8, -4) dragged 1 m right moves that end alone.
     harness.state_mut().set_tool(crate::tools::Tool::Select);
     harness.run();
+    let grip = screen(b);
+    press(&mut harness, grip, true);
+    for step in 1..=4 {
+        harness.input_mut().events.push(egui::Event::PointerMoved(grip + egui::vec2(5.0 * step as f32, 0.0)));
+        harness.run();
+    }
+    press(&mut harness, grip + egui::vec2(20.0, 0.0), false);
+    assert_eq!(ends(harness.state(), second), Some((glam::DVec2::new(-7.0, -4.0), a)));
+
+    // A double click on the first mark's head opens the drafting view.
     harness.ctx.options_mut(|o| o.input_options.max_double_click_delay = 60.0);
     let head = screen(glam::DVec2::new(-12.0, -8.0));
     for _ in 0..2 {

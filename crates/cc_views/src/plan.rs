@@ -1358,12 +1358,12 @@ pub(crate) fn section_marks(d: &mut Drawing2D, project: &Project, scale: u32) {
     }
 }
 
-/// The section marks in `view` that stand for drafting views (see
+/// The section marks in `view` that stand for other views (see
 /// [`cc_core::section_ref`]): drawn as their section mark type says, with
-/// the drafting view's number and sheet in the heads and no far extent,
+/// the target's number and sheet in the heads and no far extent,
 /// every primitive belonging to the mark's element (picked, moved and
 /// hidden as an element of the view), each listed in
-/// `d.section_references` with the drafting view to open.
+/// `d.section_references` with the view to open.
 pub(crate) fn section_references(d: &mut Drawing2D, project: &Project, view: &cc_core::View) {
     for (id, r) in project.section_references_in(view.id) {
         let Some(target) = project.view(r.target) else { continue };
@@ -1431,7 +1431,7 @@ pub fn section_pieces(start: DVec2, end: DVec2, segments: Option<[f64; 2]>, head
 /// by a horizontal line, the drawing number above it and the sheet number
 /// below, on a filled triangle pointing where the section looks; between
 /// the heads an extra-wide dash-dot line (split with `segments`), and the
-/// far extent dashed at `depth` (none for a mark standing for a drafting
+/// far extent dashed at `depth` (none for a mark standing for another
 /// view). Sizes are on paper at 1:`scale`. That is the default
 /// style ([`cc_core::view_mark::MarkKind::default_style`]); a mark type's
 /// `style` changes the heads, their texts (`fields`), the ends with one,

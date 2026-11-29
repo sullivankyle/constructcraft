@@ -1,7 +1,7 @@
-//! Section marks that reference a drafting view (typical 2D details): the
-//! mark is drawn in a plan, section or elevation without cutting the model,
-//! its heads read the drafting view's number and sheet, many marks may
-//! stand for one drafting view, and deleting either view cleans up.
+//! Section marks that reference another view (typical 2D details): the
+//! mark is drawn in a plan, section, elevation or drafting view without
+//! cutting the model, its heads read the target's number and sheet, many
+//! marks may stand for one view, and deleting either view cleans up.
 
 // Test helpers outside #[test] functions may fail loudly.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -151,25 +151,61 @@ fn deleting_the_views_deletes_their_marks() {
 }
 
 #[test]
-fn marks_stand_for_drafting_views_only() {
+fn marks_go_in_and_stand_for_2d_views_only() {
     let mut s = Session::default();
     let plan = plans(&mut s)[0];
     let detail = id(&run(&mut s, "view_create", json!({"kind": "drafting"})));
     let three_d = id(&run(&mut s, "view_create", json!({"kind": "three_d"})));
+    let sheet = id(&run(&mut s, "view_create", json!({"kind": "sheet"})));
     let args = |view: u64, target: u64| json!({"view": view, "target": target, "start": [0, 0], "end": [2, 0]});
-    // The target must be a drafting view.
-    assert_eq!(fails(&mut s, "section_reference_create", args(plan, plan)), ErrorCode::InvalidArguments);
-    // The mark goes in a plan, section or elevation.
-    assert_eq!(fails(&mut s, "section_reference_create", args(three_d, detail)), ErrorCode::InvalidArguments);
-    assert_eq!(fails(&mut s, "section_reference_create", args(detail, detail)), ErrorCode::InvalidArguments);
+    // Not the mark's own view, a 3D view or a sheet.
+    for (view, target) in [(plan, plan), (plan, three_d), (plan, sheet), (detail, detail)] {
+        assert_eq!(fails(&mut s, "section_reference_create", args(view, target)), ErrorCode::InvalidArguments);
+    }
+    // The mark goes in a 2D view that holds marks, not a 3D view or a sheet.
+    for view in [three_d, sheet] {
+        assert_eq!(fails(&mut s, "section_reference_create", args(view, detail)), ErrorCode::InvalidArguments);
+    }
     // A line with no length.
     let short = json!({"view": plan, "target": detail, "start": [1, 1], "end": [1, 1]});
     assert_eq!(fails(&mut s, "section_reference_create", short), ErrorCode::InvalidArguments);
-    // element_set cannot point a mark at another kind of view.
+    // element_set cannot point a mark at a 3D view.
     let m = mark(&mut s, plan, detail, [0.0, 0.0], [2.0, 0.0]);
-    let set = json!({"id": m, "params": {"target": plan}});
+    let set = json!({"id": m, "params": {"target": three_d}});
     assert_eq!(fails(&mut s, "element_set", set), ErrorCode::InvalidArguments);
     assert!(marks(&s).contains(&ElementId(m)));
+}
+
+#[test]
+fn a_drafting_view_references_a_section_and_marks_turn() {
+    let mut s = Session::default();
+    let plan = plans(&mut s)[0];
+    let detail = id(&run(&mut s, "view_create", json!({"kind": "drafting", "name": "Wall Detail"})));
+    let section = id(&run(&mut s, "view_create", json!({"kind": "section", "start": [0.0, 0.0], "end": [8.0, 0.0]})));
+    // Marks in the drafting view standing for the section and for the plan.
+    let in_detail = mark(&mut s, detail, section, [0.0, 0.0], [0.0, 3.0]);
+    let to_plan = mark(&mut s, detail, plan, [2.0, 0.0], [2.0, 3.0]);
+    assert_eq!(s.drawing(ViewId(detail)).unwrap().section_references.len(), 2);
+    let sheet = id(&run(&mut s, "view_create", json!({"kind": "sheet"})));
+    run(&mut s, "sheet_place_view", json!({"sheet": sheet, "view": section}));
+    let number = match &s.project().view(ViewId(sheet)).unwrap().kind {
+        ViewKind::Sheet { number, .. } => number.clone(),
+        _ => panic!("a sheet"),
+    };
+    let got = run(&mut s, "element_get", json!({"id": in_detail}));
+    assert_eq!((got["derived"]["number"].clone(), got["derived"]["sheet"].clone()), (json!("1"), json!(number)));
+    assert!(texts(&mut s, detail).contains(&number));
+
+    // elements_turn (the Space key) flips a mark: its ends swap.
+    let out = run(&mut s, "elements_turn", json!({"ids": [in_detail]}));
+    assert_eq!(out["changed"], json!([in_detail]));
+    let ElementKind::SectionReference(r) = s.project().element(ElementId(in_detail)).unwrap().kind else { panic!() };
+    assert_eq!((r.start.y, r.end.y), (3.0, 0.0));
+
+    // Deleting a plan target deletes the marks standing for it.
+    run(&mut s, "view_delete", json!({"view": plan}));
+    assert_eq!(marks(&s), vec![ElementId(in_detail)]);
+    assert!(!marks(&s).contains(&ElementId(to_plan)));
 }
 
 #[test]
@@ -181,11 +217,12 @@ fn files_with_dangling_marks_are_repaired() {
     let good = mark(&mut s, plan, detail, [0.0, 0.0], [2.0, 0.0]);
     let dangling = mark(&mut s, plan, gone, [0.0, 3.0], [2.0, 3.0]);
     let wrong = mark(&mut s, plan, detail, [0.0, 6.0], [2.0, 6.0]);
+    let three_d = id(&run(&mut s, "view_create", json!({"kind": "three_d"})));
     let mut project = s.project().clone();
     project.views.remove(&ViewId(gone));
-    // A mark pointing to a plan is not valid either.
+    // A mark pointing to a 3D view is not valid either.
     if let Some(ElementKind::SectionReference(r)) = project.elements.get_mut(&ElementId(wrong)).map(|e| &mut e.kind) {
-        r.target = ViewId(plan);
+        r.target = ViewId(three_d);
     }
     let ron = cc_core::to_ron(&project).unwrap();
     let (project, repairs) = cc_core::from_ron_with_repairs(&ron).unwrap();

@@ -550,7 +550,7 @@ fn element_props(ui: &mut Ui, state: &mut AppState, id: ElementId) {
     let category = el.category();
 
     // Type block: what is selected, its type and "Edit Type".
-    // A mark standing for a drafting view takes section mark types only.
+    // A mark standing for another view takes section mark types only.
     let reference = matches!(el.kind, ElementKind::SectionReference(_));
     let types: Vec<_> = state
         .project()

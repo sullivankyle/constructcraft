@@ -233,7 +233,7 @@ pub fn generate_temporary(
     level_marks::level_marks(&mut d, project, view);
     bar_tags::bar_tags(&mut d, project, geom, view);
     callout::marks(&mut d, project, view);
-    // Section marks standing for drafting views, elements of the view.
+    // Section marks standing for other views, elements of the view.
     plan::section_references(&mut d, project, view);
     graphics::apply(&mut d, &mut resolver, view.scale);
     underlay(&mut d, project, geom, view);

@@ -1,20 +1,21 @@
-//! Section marks that reference a drafting view.
+//! Section marks that reference another view.
 //!
 //! A live section cuts the model; a *reference section* is only its mark:
 //! a line with a head at each end, drawn in a parent view (a floor or
-//! ceiling plan, a section or an elevation) and standing for an existing
-//! drafting view, typically a 2D detail. Its heads read the drafting view's
-//! number on its sheet and the sheet's number, and opening the mark opens
-//! the drafting view.
+//! ceiling plan, a section, an elevation, a detail view or a drafting
+//! view) and standing for another existing view, typically a 2D detail
+//! drawn in a drafting view, or a plan, section, elevation or detail view.
+//! Its heads read that view's number on its sheet and the sheet's number,
+//! and opening the mark opens the view.
 //!
-//! Many marks, in one view or in several, may stand for the same drafting
-//! view, so a mark is an element the parent view owns
-//! (`ElementKind::SectionReference`, category `ViewMark`, its type a
-//! section mark type that says how it is drawn), not a value on the
-//! drafting view as a callout is. Deleting the parent deletes its marks
-//! (as any view-owned element); deleting the drafting view deletes every
-//! mark standing for it ([`crate::EditCtx::remove_view`]); repair drops
-//! marks whose view or drafting view is missing or of the wrong kind.
+//! Many marks, in one view or in several, may stand for the same view, so
+//! a mark is an element the parent view owns (`ElementKind::SectionReference`,
+//! category `ViewMark`, its type a section mark type that says how it is
+//! drawn), not a value on the target view as a callout is. Deleting the
+//! parent deletes its marks (as any view-owned element); deleting the
+//! target deletes every mark standing for it
+//! ([`crate::EditCtx::remove_view`]); repair drops marks whose view or
+//! target is missing or of the wrong kind.
 
 use crate::{ElementId, Project, View, ViewId, ViewKind};
 use glam::DVec2;
@@ -25,12 +26,12 @@ pub const MIN_LENGTH: f64 = 0.01;
 /// Largest coordinate of a reference mark's ends, meters from its view's origin.
 pub const MAX_COORD: f64 = crate::callout::MAX_CROP;
 
-/// A section mark in `view` standing for the drafting view `target`.
+/// A section mark in `view` standing for the view `target`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct SectionReference {
     /// The view the mark is drawn in, which owns it.
     pub view: ViewId,
-    /// The drafting view the mark stands for.
+    /// The view the mark stands for.
     pub target: ViewId,
     /// The ends of the mark's line in the view's drawing coordinates; the
     /// heads look to the right of the line from `start` to `end`, as a live
@@ -55,16 +56,18 @@ impl SectionReference {
 }
 
 impl ViewKind {
-    /// Whether views of this kind hold section marks that reference a
-    /// drafting view: floor and ceiling plans, sections and elevations (the
-    /// views that hold callouts).
+    /// Whether views of this kind hold section marks that reference another
+    /// view, and may be referenced by one: floor and ceiling plans, sections
+    /// and elevations (the views that hold callouts, their detail views
+    /// too) and drafting views. Not sheets, schedules, legends, diagrams or
+    /// 3D views.
     pub fn takes_section_references(&self) -> bool {
-        self.croppable()
+        self.croppable() || matches!(self, ViewKind::Drafting { .. })
     }
 }
 
 impl Project {
-    /// The marks standing for the drafting view `target`, in id order.
+    /// The marks standing for the view `target`, in id order.
     pub fn section_references_to(&self, target: ViewId) -> impl Iterator<Item = (ElementId, &SectionReference)> {
         self.elements.values().filter_map(move |e| match &e.kind {
             crate::ElementKind::SectionReference(r) if r.target == target => Some((e.id, r)),
@@ -81,11 +84,19 @@ impl Project {
     }
 
     /// Whether `r` fits the project: its view holds reference marks and its
-    /// target is a drafting view other than that view.
+    /// target is another view that may be referenced.
     pub fn section_reference_fits(&self, r: &SectionReference) -> bool {
         self.view(r.view).is_some_and(|v| v.kind.takes_section_references())
-            && self.view(r.target).is_some_and(View::is_drafting)
+            && self.view(r.target).is_some_and(View::can_be_referenced)
             && r.view != r.target
+    }
+}
+
+impl View {
+    /// Whether a section mark may stand for this view (see
+    /// [`ViewKind::takes_section_references`]).
+    pub fn can_be_referenced(&self) -> bool {
+        self.kind.takes_section_references()
     }
 }
 

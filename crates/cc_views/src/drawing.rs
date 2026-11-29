@@ -238,7 +238,7 @@ pub struct Drawing2D {
     pub overlay: usize,
     /// The marks of sections in a plan: picked, moved and flipped there.
     pub sections: Vec<SectionHandle>,
-    /// The section marks in the view that stand for drafting views (see
+    /// The section marks in the view that stand for other views (see
     /// [`cc_core::section_ref`]), each with that view as its `view`: a
     /// double click opens it (the marks are elements of the view, picked
     /// and moved as such).
@@ -441,7 +441,7 @@ impl Drawing2D {
         self.sections.iter().rev().find(|s| s.hits(p, tol))
     }
 
-    /// The mark standing for a drafting view at `p` (the last drawn on top), if any.
+    /// The mark standing for another view at `p` (the last drawn on top), if any.
     pub fn section_reference_at(&self, p: DVec2, tol: f64) -> Option<&SectionHandle> {
         self.section_references.iter().rev().find(|s| s.hits(p, tol))
     }
