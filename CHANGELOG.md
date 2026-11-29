@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Plugin command forms can ask for a list of views to check: a parameter with `ui = "views"` (an array of view ids) lists the open project's views of its `category` (such as `sheet`) when the form opens, sheets as "number – name" by number, each with a checkbox, with *Select All*, *Select None*, *Check All* and *Check None*; Ctrl+click and Shift+click select rows and Space checks or unchecks them; `checked = "all"` starts with every row checked. The command gets the checked ids as an array, so JSON, macros and MCP work without the form. See [Parameter hints](docs/automation.md#plugin-api-2-buttons-settings-translations-and-data).
-- `clock_now`: the computer's local date and time (`local`, `date`, `time`, `offset`, `zone`) and UTC, for scripts and plugins that name files by date; it needs no permission.
+- `clock_now`: the computer's local date and time (`iso`, `date`, `time`, `offset`, `zone`) and UTC, for scripts and plugins that name files by date; it needs no permission.
 - Russian unit symbols such as `мм`, `м²` and `м³` in the interface, drawings and exports. Length fields accept both Latin and Cyrillic unit suffixes.
 
 ### Changed

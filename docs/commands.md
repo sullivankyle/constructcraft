@@ -453,7 +453,7 @@ No parameters.
 
 ### `clock_now`
 
-*query* — The computer's date and time now, in its time zone: `local` (`2026-11-28T16:45:00-08:00`), `utc` (`2026-11-29T00:45:00Z`), `date` (`2026-11-28`), `time` (`16:45`), `second` (0 to 59), `offset` (`-08:00`), `zone` (the time zone's name, such as `America/Los_Angeles`, or null when the system's cannot be read: the local values are then UTC) and `unix` (seconds since 1970-01-01 UTC). It reads the clock only.
+*query* — The computer's date and time now, in its time zone: `iso` (`2026-11-28T16:45:00-08:00`), `utc` (`2026-11-29T00:45:00Z`), `date` (`2026-11-28`), `time` (`16:45`), `second` (0 to 59), `offset` (`-08:00`), `zone` (the time zone's name, such as `America/Los_Angeles`, or null when the system's cannot be read: the local values are then UTC) and `unix` (seconds since 1970-01-01 UTC). It reads the clock only.
 
 No parameters.
 

@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-/// The computer's date and time now, in its time zone: `local` (`2026-11-28T16:45:00-08:00`),
+/// The computer's date and time now, in its time zone: `iso` (`2026-11-28T16:45:00-08:00`),
 /// `utc` (`2026-11-29T00:45:00Z`), `date` (`2026-11-28`), `time` (`16:45`), `second` (0 to 59),
 /// `offset` (`-08:00`), `zone` (the time zone's name, such as `America/Los_Angeles`, or null when
 /// the system's cannot be read: the local values are then UTC) and `unix` (seconds since
@@ -42,7 +42,7 @@ pub fn clock_json(unix: i64, offset: i32, zone: Option<&str>) -> Value {
     let abs = offset.unsigned_abs();
     let offset_text = format!("{sign}{:02}:{:02}", abs / 3600, abs % 3600 / 60);
     json!({
-        "local": format!("{date}T{h:02}:{m:02}:{s:02}{offset_text}"),
+        "iso": format!("{date}T{h:02}:{m:02}:{s:02}{offset_text}"),
         "utc": format!("{utc_date}T{uh:02}:{um:02}:{us:02}Z"),
         "date": date,
         "time": format!("{h:02}:{m:02}"),
@@ -69,7 +69,7 @@ mod tests {
         // 2026-11-29 00:45:07 UTC is 16:45 the day before eight hours behind.
         let unix = 1_795_913_107;
         let v = clock_json(unix, -8 * 3600, Some("America/Los_Angeles"));
-        assert_eq!(v["local"], "2026-11-28T16:45:07-08:00");
+        assert_eq!(v["iso"], "2026-11-28T16:45:07-08:00");
         assert_eq!(v["utc"], "2026-11-29T00:45:07Z");
         assert_eq!(v["date"], "2026-11-28");
         assert_eq!(v["time"], "16:45");
@@ -79,8 +79,8 @@ mod tests {
         assert_eq!(v["unix"], unix);
         // Ahead by a fraction of an hour, and an unknown zone.
         let v = clock_json(unix, 5 * 3600 + 45 * 60, None);
-        assert_eq!(v["local"], "2026-11-29T06:30:07+05:45");
+        assert_eq!(v["iso"], "2026-11-29T06:30:07+05:45");
         assert_eq!(v["zone"], Value::Null);
-        assert_eq!(clock_json(0, 0, None)["local"], "1970-01-01T00:00:00+00:00");
+        assert_eq!(clock_json(0, 0, None)["iso"], "1970-01-01T00:00:00+00:00");
     }
 }

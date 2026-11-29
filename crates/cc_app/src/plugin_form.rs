@@ -315,7 +315,9 @@ impl Field {
         match self.effective() {
             None => self.required.then_some(Problem::Missing),
             Some(Value::Array(ids))
-                if self.required && ids.is_empty() && matches!(self.kind, Kind::Elements { .. } | Kind::Views { .. }) =>
+                if self.required
+                    && ids.is_empty()
+                    && matches!(self.kind, Kind::Elements { .. } | Kind::Views { .. }) =>
             {
                 Some(Problem::Missing)
             }
@@ -1613,16 +1615,24 @@ fn views_field(ui: &mut Ui, field: &mut Field, fmt: &Fmt) {
     let ids: Vec<u64> = rows.iter().map(|(id, _)| *id).collect();
     table::button_row(ui, |ui| {
         let enabled = !rows.is_empty();
-        if ui.add_enabled(enabled, egui::Button::new(t!("pform-select-all"))).clicked() {
+        // A button clicked gives the keyboard back, so Space reaches the list.
+        let button = |ui: &mut Ui, label: String| {
+            let r = ui.add_enabled(enabled, egui::Button::new(label));
+            if r.clicked() {
+                r.surrender_focus();
+            }
+            r.clicked()
+        };
+        if button(ui, t!("pform-select-all")) {
             field.select_rows(true);
         }
-        if ui.add_enabled(enabled, egui::Button::new(t!("pform-select-none"))).clicked() {
+        if button(ui, t!("pform-select-none")) {
             field.select_rows(false);
         }
-        if ui.add_enabled(enabled, egui::Button::new(t!("pform-check-all"))).clicked() {
+        if button(ui, t!("pform-check-all")) {
             field.check(&ids, true, fmt);
         }
-        if ui.add_enabled(enabled, egui::Button::new(t!("pform-check-none"))).clicked() {
+        if button(ui, t!("pform-check-none")) {
             field.check(&ids, false, fmt);
         }
     });
@@ -1631,8 +1641,19 @@ fn views_field(ui: &mut Ui, field: &mut Field, fmt: &Fmt) {
             ui.label(theme::muted(t!("pform-views-none")));
             return;
         }
+        // Space, taken before the rows are drawn so that one of their
+        // checkboxes having the focus does not toggle it as a click; any
+        // other widget with the focus (a text field, a button) keeps it.
+        let boxes_key = egui::Id::new(("pform-views-boxes", field.name.as_str()));
+        let boxes: Vec<egui::Id> = ui.data(|d| d.get_temp(boxes_key)).unwrap_or_default();
+        let focus = ui.memory(|m| m.focused());
+        let free = focus.is_none_or(|f| boxes.contains(&f)) && !field.selected.is_empty();
+        if free && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space)) {
+            field.toggle_selected(fmt);
+        }
         let checked = field.checked();
         let (mut clicked, mut toggled) = (None, None);
+        let mut drawn: Vec<egui::Id> = Vec::new();
         let area = egui::ScrollArea::vertical().id_salt(("pform-views", field.name.as_str())).max_height(VIEWS_HEIGHT);
         area.auto_shrink([false, true]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -1642,6 +1663,7 @@ fn views_field(ui: &mut Ui, field: &mut Field, fmt: &Fmt) {
                 ui.horizontal(|ui| {
                     let r = ui.add(table::boxed(egui::Checkbox::without_text(&mut on)));
                     name_node(ui, &r, label);
+                    drawn.push(r.id);
                     if r.clicked() {
                         toggled = Some((*id, on));
                     }
@@ -1674,11 +1696,7 @@ fn views_field(ui: &mut Ui, field: &mut Field, fmt: &Fmt) {
         if let Some((id, on)) = toggled {
             field.check(&[id], on, fmt);
         }
-        // Space, unless a widget has the keyboard (a focused button takes it as a click).
-        let free = ui.ctx().memory(|m| m.focused().is_none()) && !field.selected.is_empty();
-        if free && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space)) {
-            field.toggle_selected(fmt);
-        }
+        ui.data_mut(|d| d.insert_temp(boxes_key, drawn));
         ui.label(RichText::new(t!("pform-views-tip")).size(12.0).color(PALETTE.text_faint));
     });
 }
