@@ -680,8 +680,8 @@ mod tests {
         // Zooming in widens, zooming out narrows.
         assert!(width(LineStyle::Cut, 8.0) > width(LineStyle::Cut, 4.0));
         assert!(width(LineStyle::Cut, 2.0) < width(LineStyle::Cut, 4.0));
-        // The cut and projection weights keep their order at any zoom.
-        for k in [1.0, 4.0, 20.0] {
+        // The cut and projection weights keep their order above the minimum.
+        for k in [2.5, 4.0, 20.0] {
             assert!(width(LineStyle::Cut, k) > width(LineStyle::Projection, k));
         }
         // Far out a line keeps the minimum; far in, the cap; bad scales the minimum.
