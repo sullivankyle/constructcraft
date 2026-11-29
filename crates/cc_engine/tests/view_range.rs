@@ -93,9 +93,10 @@ fn new_floor_plans_start_with_a_range() {
 #[test]
 fn dense_levels_get_a_range_in_order() {
     let mut s = Session::default();
-    let first = id(&run(&mut s, "levels_list", json!({}))[1]);
-    let mezzanine = id(&run(&mut s, "level_create", json!({"name": "Mezzanine", "above": first, "height": 0.6})));
-    run(&mut s, "level_create", json!({"name": "Loft", "above": mezzanine, "height": 0.6}));
+    // The range is fitted when the plan is made: the level above comes first.
+    // The first floor is at 3 m; the mezzanine's cut plane, at 4.7 m, is over the loft.
+    run(&mut s, "level_create", json!({"name": "Loft", "elevation": 4.0}));
+    let mezzanine = id(&run(&mut s, "level_create", json!({"name": "Mezzanine", "elevation": 3.5})));
     let plan = plan_of(&s, mezzanine);
     let range = range_of(&s, plan).unwrap();
     assert_eq!(range.top, RangePlane { level: RangeLevel::This, offset: 1.2 });
