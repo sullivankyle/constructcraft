@@ -380,6 +380,8 @@ impl Preferences {
             cad_blocks: on(CAD_BLOCKS_KEY, d.cad_blocks),
             snaps: get(SNAPS_KEY).map_or(d.snaps, |v| crate::snaps::SnapSettings::from_text(&v)),
             shortcut_keys: get(SHORTCUTS_KEY).map(|v| shortcut_lines(&v)).unwrap_or_default(),
+            shortcut_immediate: on(SHORTCUT_IMMEDIATE_KEY, d.shortcut_immediate),
+            shortcut_timeout: number(SHORTCUT_TIMEOUT_KEY).map_or(d.shortcut_timeout, |v| v.min(60) as u32),
             library_folders: get(LIBRARY_KEY).map(|v| path_lines(&v, MAX_LIBRARY_FOLDERS)).unwrap_or_default(),
             macro_folder: folder(get(MACRO_FOLDER_KEY)),
             projects_folder: folder(get(PROJECTS_FOLDER_KEY)),
@@ -425,6 +427,8 @@ impl Preferences {
         set(SNAPS_KEY, self.snaps.to_text());
         let keys = self.shortcut_keys.iter().map(|(id, keys)| format!("{id}={keys}")).collect::<Vec<_>>();
         set(SHORTCUTS_KEY, keys.join("\n"));
+        set(SHORTCUT_IMMEDIATE_KEY, flag(self.shortcut_immediate));
+        set(SHORTCUT_TIMEOUT_KEY, self.shortcut_timeout.to_string());
         set(LIBRARY_KEY, join_paths(&self.library_folders));
         let text = |p: &Option<PathBuf>| p.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         set(MACRO_FOLDER_KEY, text(&self.macro_folder));
@@ -1545,16 +1549,11 @@ mod tests {
     /// the same custom keys, which also survive the stored preferences.
     #[test]
     fn shortcut_files_round_trip() {
-        let custom: BTreeMap<String, String> = [
-            ("Move", "M"),
-            ("Pin", ""),
-            ("Offset", "WAF"),
-            ("Measure", "Ctrl+Q"),
-            ("plugin:demo__run", "Alt+R"),
-        ]
-        .into_iter()
-        .map(|(a, b)| (a.to_string(), b.to_string()))
-        .collect();
+        let custom: BTreeMap<String, String> =
+            [("Move", "M"), ("Pin", ""), ("Offset", "WAF"), ("Measure", "Ctrl+Q"), ("plugin:demo__run", "Alt+R")]
+                .into_iter()
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect();
         let text = keymap_text(&custom);
         assert!(text.starts_with('#'), "a header first");
         assert!(text.lines().any(|l| l == "Place(Wall)=WA"), "commands keep their default keys in the file");
