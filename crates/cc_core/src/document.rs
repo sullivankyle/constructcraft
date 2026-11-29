@@ -349,10 +349,19 @@ impl<'a> EditCtx<'a> {
     }
 
     /// Remove a view, the elements it owns (dimensions, text notes,
-    /// imported drawings) and any sheet viewports showing it.
+    /// imported drawings), the section marks standing for it (see
+    /// [`crate::section_ref`]) and any sheet viewports showing it.
     pub fn remove_view(&mut self, id: ViewId) {
-        let owned: Vec<ElementId> =
-            self.project.elements.values().filter(|e| e.owner_view() == Some(id)).map(|e| e.id).collect();
+        let owned: Vec<ElementId> = self
+            .project
+            .elements
+            .values()
+            .filter(|e| {
+                e.owner_view() == Some(id)
+                    || matches!(&e.kind, crate::ElementKind::SectionReference(r) if r.target == id)
+            })
+            .map(|e| e.id)
+            .collect();
         for e in owned {
             self.remove_element(e);
         }

@@ -61,6 +61,7 @@ pub mod render;
 pub mod roof_join;
 pub mod roofing;
 pub mod schedule;
+pub mod section_ref;
 pub mod shaft;
 pub mod sheets;
 pub mod site;

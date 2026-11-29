@@ -108,6 +108,9 @@ pub enum ElementKind {
     Pile(crate::pile::Pile),
     /// A 2D component placed in one view (construction details).
     DetailComponent(Box<crate::detail_component::DetailComponent>),
+    /// A section mark in one view standing for another view (see
+    /// [`crate::section_ref`]); its type is a section mark type.
+    SectionReference(crate::section_ref::SectionReference),
 }
 
 impl Element {
@@ -156,6 +159,7 @@ impl Element {
             ElementKind::BarTag(_) => Category::BarTag,
             ElementKind::Pile(_) => Category::Pile,
             ElementKind::DetailComponent(_) => Category::DetailComponent,
+            ElementKind::SectionReference(_) => Category::ViewMark,
         }
     }
 
@@ -191,6 +195,7 @@ impl Element {
             ElementKind::LevelMark(m) => Some(m.view),
             ElementKind::BarTag(t) => Some(t.view),
             ElementKind::DetailComponent(c) => Some(c.view),
+            ElementKind::SectionReference(r) => Some(r.view),
             _ => None,
         }
     }
@@ -207,6 +212,7 @@ impl Element {
             ElementKind::LevelMark(m) => &mut m.view,
             ElementKind::BarTag(t) => &mut t.view,
             ElementKind::DetailComponent(c) => &mut c.view,
+            ElementKind::SectionReference(r) => &mut r.view,
             _ => return false,
         };
         *owner = view;
@@ -381,6 +387,10 @@ impl Element {
                 }
             }
             ElementKind::DetailComponent(c) => c.position += delta,
+            ElementKind::SectionReference(r) => {
+                r.start += delta;
+                r.end += delta;
+            }
             ElementKind::Text(t) => {
                 t.position += delta;
                 for l in &mut t.leaders {

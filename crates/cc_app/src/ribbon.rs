@@ -2082,9 +2082,7 @@ pub fn options_bar(ui: &mut Ui, state: &mut AppState) {
                 ui.label(theme::muted(t!("hint-hosted-distance")));
             }
             Tool::Sketch { .. } => crate::sketch_mode::options(ui, state),
-            Tool::Section => {
-                ui.label(theme::muted(t!("msg-section-hint")));
-            }
+            Tool::Section => crate::section_mark::options(ui, state),
             Tool::Callout => crate::callout_ui::options(ui, state),
             Tool::InteriorElevation => crate::interior_ui::options(ui, state),
             Tool::Opening { host, floor } => {

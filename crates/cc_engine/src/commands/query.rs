@@ -369,6 +369,16 @@ pub(crate) fn element_json(s: &mut Session, id: ElementId) -> Option<Value> {
             derived.insert("style_name".into(), json!(l.style.code(&p.line_styles)));
         }
         ElementKind::DetailComponent(_) => super::detail_component::derived(p, &e, &mut derived),
+        // What a reference mark's heads read, and the view it opens.
+        ElementKind::SectionReference(r) => {
+            if let Some(target) = p.view(r.target) {
+                let (number, sheet) = cc_views::section_labels(p, target);
+                derived.insert("target_name".into(), json!(target.name));
+                derived.insert("number".into(), json!(number));
+                derived.insert("sheet".into(), json!(sheet));
+            }
+            derived.insert("length".into(), json!(r.start.distance(r.end)));
+        }
         ElementKind::FilledRegion(r) | ElementKind::MaskingRegion(r) => {
             derived.insert("area".into(), json!(r.area()));
             derived.insert("perimeter".into(), json!(r.perimeter()));

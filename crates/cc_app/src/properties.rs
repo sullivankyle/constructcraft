@@ -550,7 +550,14 @@ fn element_props(ui: &mut Ui, state: &mut AppState, id: ElementId) {
     let category = el.category();
 
     // Type block: what is selected, its type and "Edit Type".
-    let types: Vec<_> = state.project().types_of(category).map(|t| (t.id, t.name.clone())).collect();
+    // A mark standing for another view takes section mark types only.
+    let reference = matches!(el.kind, ElementKind::SectionReference(_));
+    let types: Vec<_> = state
+        .project()
+        .types_of(category)
+        .filter(|t| !reference || cc_core::view_mark::is_mark_type_of(Some(*t), cc_core::view_mark::MarkKind::Section))
+        .map(|t| (t.id, t.name.clone()))
+        .collect();
     let mut type_id = el.type_id;
     let type_name = state.project().type_name(el.type_id).to_string();
     padded(ui, |ui| {
@@ -1119,6 +1126,7 @@ fn element_props(ui: &mut Ui, state: &mut AppState, id: ElementId) {
         ElementKind::CadImport(c) => crate::cad_ui::props(ui, state, id, c),
         ElementKind::DetailLine(l) => crate::detail_ui::props(ui, state, id, l),
         ElementKind::DetailComponent(c) => crate::detail_component_ui::props(ui, state, id, c),
+        ElementKind::SectionReference(r) => crate::section_mark::reference_props(ui, state, id, r),
         ElementKind::FilledRegion(r) | ElementKind::MaskingRegion(r) => crate::region_ui::props(ui, state, id, r),
         ElementKind::Dimension(d) => {
             section(ui, "dimensions", t!("section-dimensions"), |ui| {

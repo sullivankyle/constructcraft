@@ -3005,6 +3005,17 @@ prop-crop = Recorte
 callout-open = Abrir vista
 callout-remove = Remover chamada
 crop-clear = Remover recorte
+tx-create-section-reference = Criar corte de referência
+msg-section-reference-view = Marcas de corte de referência vão em plantas, plantas de forro, cortes, elevações, vistas de detalhe e vistas de desenho.
+msg-section-reference-target = Uma marca de corte referencia uma vista de desenho, planta, corte, elevação ou vista de detalhe diferente da sua própria vista.
+section-new-view = Nova vista de corte
+hint-section-reference = Clique no início e no fim da marca; as cabeças olham para a direita da linha. Cada marca referencia a vista escolhida.
+msg-section-reference-created = Marca de corte de { $name } colocada; clique duas vezes nela para abrir a vista.
+section-section-reference = Corte de referência
+prop-section-reference-target = Referencia
+prop-section-reference-number = Número do detalhe
+prop-section-reference-sheet = Número da folha
+section-reference-flip = Inverter
 ## Site location
 dlg-site-location = Localização do terreno
 cmd-desc-site-location = Localiza o projeto no mapa: endereço, latitude, longitude, elevação e norte verdadeiro; traz o entorno do OpenStreetMap.

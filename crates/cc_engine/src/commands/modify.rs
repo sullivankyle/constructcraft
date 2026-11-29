@@ -1123,8 +1123,9 @@ impl Command for GridsAlignEnds {
 /// insertion point; doors and windows flip to the other side of their wall;
 /// walls swap their exterior and interior sides as `wall_flip` does, their
 /// doors, windows and niches going with them, selected or not (the Space
-/// key on a selection), in the same undo step. Others, pinned elements and
-/// walls that cannot be flipped (`not_flipped`) are left alone.
+/// key on a selection), in the same undo step; section marks that reference
+/// a view turn to look the other way. Others, pinned elements and walls
+/// that cannot be flipped (`not_flipped`) are left alone.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ElementsTurn {
@@ -1157,6 +1158,7 @@ impl Command for ElementsTurn {
                             | ElementKind::Door(_)
                             | ElementKind::Window(_)
                             | ElementKind::Niche(_)
+                            | ElementKind::SectionReference(_)
                     )
                 ) && !with_wall(id)
             })
@@ -1178,6 +1180,7 @@ impl Command for ElementsTurn {
                     ElementKind::Door(h) | ElementKind::Window(h) | ElementKind::Niche(h) => {
                         h.flip_facing = !h.flip_facing
                     }
+                    ElementKind::SectionReference(r) => *r = r.flipped(),
                     _ => {}
                 }
             }
@@ -1293,6 +1296,8 @@ fn view_takes(view: &cc_core::View, e: &ElementKind) -> bool {
         ElementKind::LevelMark(_) => {
             matches!(view.kind, V::FloorPlan { .. } | V::CeilingPlan { .. } | V::Elevation { .. } | V::Section { .. })
         }
+        // Not into the view it stands for.
+        ElementKind::SectionReference(r) => view.kind.takes_section_references() && view.id != r.target,
         _ => cc_views::hosts_cad(&view.kind),
     }
 }

@@ -576,6 +576,13 @@ pub enum Drag {
         part: crate::section_mark::Part,
         start: DVec2,
     },
+    /// A selected section mark that references a view: the whole mark or
+    /// an end, grabbed at `start` (see [`crate::section_mark::reference_grips`]).
+    SectionReference {
+        id: ElementId,
+        part: crate::section_mark::RefPart,
+        start: DVec2,
+    },
     /// A callout's mark: the whole mark or a corner, grabbed at `start`.
     Callout {
         view: ViewId,
@@ -1822,6 +1829,13 @@ pub fn handle(
                 _ => Run::Conductor,
             };
             crate::run_section_ui::tool(ui, resp, painter, state, view, *type_id, run, xf, drawing);
+        }
+        // The Section tool's marks standing for another view go in plans, sections, elevations,
+        // detail views and drafting views.
+        (Tool::Section, _)
+            if view.kind.takes_section_references() && crate::section_mark::reference_target(state).is_some() =>
+        {
+            crate::section_mark::reference_tool(ui, resp, painter, state, view, xf);
         }
         (_, None) | (_, Some(_)) if !is_plan => {
             if resp.clicked() {
@@ -4730,6 +4744,10 @@ fn select(
     if movable && crate::section_mark::select(ui, resp, painter, state, xf, drawing) {
         return;
     }
+    // The ends and the body of a selected mark that references a view, in any view that holds it.
+    if crate::section_mark::reference_grips(ui, resp, painter, state, xf, drawing) {
+        return;
+    }
     // The grips of selected detail lines, in any view that holds them.
     if crate::detail_ui::grips(ui, resp, painter, state, xf) {
         return;
@@ -5089,6 +5107,7 @@ fn select(
                 | Drag::Knot { .. }
                 | Drag::Hotspot { .. }
                 | Drag::Section { .. }
+                | Drag::SectionReference { .. }
                 | Drag::Callout { .. }
                 | Drag::Tag { .. }
                 | Drag::TagRotate { .. }

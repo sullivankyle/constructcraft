@@ -3005,6 +3005,17 @@ prop-crop = Ritaglio
 callout-open = Apri vista
 callout-remove = Rimuovi richiamo
 crop-clear = Rimuovi ritaglio
+tx-create-section-reference = Crea sezione di riferimento
+msg-section-reference-view = I simboli di sezione di riferimento vanno in piante, piante del controsoffitto, sezioni, prospetti, viste di dettaglio e viste di disegno.
+msg-section-reference-target = Un simbolo di sezione rimanda a una vista di disegno, pianta, sezione, prospetto o vista di dettaglio diversa dalla propria vista.
+section-new-view = Nuova vista di sezione
+hint-section-reference = Fai clic sull'inizio e sulla fine del simbolo; le teste guardano a destra della linea. Ogni simbolo rimanda alla vista scelta.
+msg-section-reference-created = Simbolo di sezione di { $name } inserito; fai doppio clic per aprire la vista.
+section-section-reference = Sezione di riferimento
+prop-section-reference-target = Rimanda a
+prop-section-reference-number = Numero del dettaglio
+prop-section-reference-sheet = Numero della tavola
+section-reference-flip = Inverti
 ## Site location
 dlg-site-location = Posizione del sito
 cmd-desc-site-location = Colloca il progetto sulla mappa: indirizzo, latitudine, longitudine, quota e nord geografico; importa i dintorni da OpenStreetMap.

@@ -3005,6 +3005,17 @@ prop-crop = Crop
 callout-open = Open View
 callout-remove = Remove Callout
 crop-clear = Clear Crop
+tx-create-section-reference = Create Reference Section
+msg-section-reference-view = Reference section marks go in plans, ceiling plans, sections, elevations, detail views and drafting views.
+msg-section-reference-target = A section mark references a drafting view, a plan, a section, an elevation or a detail view other than its own view.
+section-new-view = New section view
+hint-section-reference = Click the start and the end of the mark; its heads look to the right of the line. Every mark references the chosen view.
+msg-section-reference-created = Section mark for { $name } placed; double-click it to open the view.
+section-section-reference = Reference Section
+prop-section-reference-target = References
+prop-section-reference-number = Detail number
+prop-section-reference-sheet = Sheet number
+section-reference-flip = Flip
 ## Site location
 dlg-site-location = Site Location
 cmd-desc-site-location = Place the project on the map: address, latitude, longitude, elevation and true north; bring in the surroundings from OpenStreetMap.

@@ -3007,6 +3007,17 @@ prop-crop = ຕັດຂອບ
 callout-open = ເປີດມຸມມອງ
 callout-remove = ລຶບເຄື່ອງໝາຍ
 crop-clear = ລຶບການຕັດຂອບ
+tx-create-section-reference = ສ້າງຮູບຕັດອ້າງອີງ
+msg-section-reference-view = ເຄື່ອງໝາຍຮູບຕັດອ້າງອີງ ວາງໄດ້ໃນແຜນຜັງ, ແຜນຜັງເພດານ, ຮູບຕັດ, ຮູບດ້ານ, ມຸມມອງລາຍລະອຽດ ແລະ ມຸມມອງແບບຮ່າງ.
+msg-section-reference-target = ເຄື່ອງໝາຍຮູບຕັດອ້າງອີງມຸມມອງແບບຮ່າງ, ແຜນຜັງ, ຮູບຕັດ, ຮູບດ້ານ ຫຼື ມຸມມອງລາຍລະອຽດ ທີ່ບໍ່ແມ່ນມຸມມອງຂອງມັນເອງ.
+section-new-view = ມຸມມອງຮູບຕັດໃໝ່
+hint-section-reference = ຄລິກຈຸດເລີ່ມ ແລະ ຈຸດສຸດທ້າຍຂອງເຄື່ອງໝາຍ; ຫົວຂອງມັນຫັນໄປທາງຂວາຂອງເສັ້ນ. ທຸກເຄື່ອງໝາຍອ້າງອີງມຸມມອງທີ່ເລືອກ.
+msg-section-reference-created = ວາງເຄື່ອງໝາຍຮູບຕັດຂອງ { $name } ແລ້ວ; ຄລິກສອງເທື່ອເພື່ອເປີດມຸມມອງ.
+section-section-reference = ຮູບຕັດອ້າງອີງ
+prop-section-reference-target = ອ້າງອີງ
+prop-section-reference-number = ເລກລາຍລະອຽດ
+prop-section-reference-sheet = ເລກແຜ່ນ
+section-reference-flip = ປີ້ນ
 ## Site location
 dlg-site-location = ທີ່ຕັ້ງສະຖານທີ່
 cmd-desc-site-location = ວາງໂຄງການໃສ່ແຜນທີ່: ທີ່ຢູ່, ເສັ້ນຂະໜານ, ເສັ້ນແວງ, ລະດັບຄວາມສູງ ແລະ ທິດເໜືອແທ້; ນຳເອົາສະພາບອ້ອມຂ້າງຈາກ OpenStreetMap.

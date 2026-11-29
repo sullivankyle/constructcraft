@@ -3005,6 +3005,17 @@ prop-crop = 裁剪
 callout-open = 打开视图
 callout-remove = 删除索引
 crop-clear = 清除裁剪
+tx-create-section-reference = 创建参照剖面
+msg-section-reference-view = 参照剖面标记可放在平面图、天花板平面图、剖面、立面、详图视图和绘图视图中。
+msg-section-reference-target = 剖面标记可参照绘图视图、平面图、剖面、立面或详图视图，但不能是其所在的视图。
+section-new-view = 新剖面视图
+hint-section-reference = 单击标记的起点和终点；标头朝向线的右侧。每个标记都参照所选的视图。
+msg-section-reference-created = 已放置 { $name } 的剖面标记；双击即可打开视图。
+section-section-reference = 参照剖面
+prop-section-reference-target = 参照
+prop-section-reference-number = 详图编号
+prop-section-reference-sheet = 图纸编号
+section-reference-flip = 反转
 ## Site location
 dlg-site-location = 场地位置
 cmd-desc-site-location = 在地图上定位项目：地址、纬度、经度、高程和真北；从 OpenStreetMap 导入周边环境。
