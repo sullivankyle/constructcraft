@@ -9568,6 +9568,39 @@ fn the_view_cube_menu_switches_the_projection_and_orients() {
     assert_eq!(harness.state().look_from, Some(glam::DVec3::Z));
 }
 
+/// *Scaled Line Weights* (TL) turns the printed line weights of 2D views on
+/// and off: a preference, so it edits nothing in the project; its button
+/// is on the View tab.
+#[test]
+fn line_weights_toggle_with_their_keys_and_button() {
+    use crate::commands::UiCommand;
+    let state = sample_state();
+    assert!(!state.prefs.line_weights, "thin lines by default");
+    let depth = state.session.doc.undo_depth();
+    let mut harness = themed_harness(state, egui::vec2(600.0, 400.0), egui::Theme::Light, |ui, state| {
+        crate::app::shortcuts(ui.ctx(), state);
+    });
+    let typed = |h: &mut Harness<'static, AppState>, text: &str| {
+        h.input_mut().events.push(egui::Event::Text(text.into()));
+        h.run();
+    };
+    typed(&mut harness, "TL");
+    assert!(harness.state().prefs.line_weights);
+    assert!(UiCommand::LineWeights.selected(harness.state()));
+    typed(&mut harness, "TL");
+    assert!(!harness.state().prefs.line_weights);
+    assert!(!UiCommand::LineWeights.selected(harness.state()));
+    assert_eq!(harness.state().session.doc.undo_depth(), depth, "a preference, not an edit");
+
+    let mut state = harness.into_state();
+    state.ribbon_tab = RibbonTab::View;
+    let label = UiCommand::LineWeights.label(&state);
+    let mut harness = ribbon_harness(state, 1600.0);
+    harness.get_by_role_and_label(Role::Button, &label).click();
+    harness.run();
+    assert!(harness.state().prefs.line_weights);
+}
+
 /// Switching the projection of a 3D view is one undo step through
 /// `view_set`; the command waits for a 3D view.
 #[test]

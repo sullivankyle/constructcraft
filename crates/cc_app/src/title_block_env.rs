@@ -330,12 +330,9 @@ pub fn central(ui: &mut Ui, state: &mut AppState) {
         }
     });
     let none = Default::default();
-    paint_drawing(
-        &painter,
-        &drawing,
-        &mm,
-        &PaintOptions { highlight: &none, px_per_mm: mm.scale, mono: None, only: None },
-    );
+    let line_weights = state.prefs.line_weights;
+    let opts = PaintOptions { highlight: &none, px_per_mm: mm.scale, line_weights, mono: None, only: None };
+    paint_drawing(&painter, &drawing, &mm, &opts);
 
     // The planes: edges grey and dashed, the component's in the accent tint.
     let planes = planes(&def, paper_mm);

@@ -990,6 +990,8 @@ projection-orthographic = 平行投影
 prop-projection = 投影
 action-toggle-projection = 投影を切り替え
 cmd-desc-toggle-projection = アクティブな 3D ビューを透視投影と平行投影で切り替えます。ビュー中央にあるものの大きさは変わりません。
+action-line-weights = 縮尺に応じた線の太さ
+cmd-desc-line-weights = オン：2D ビューとシートで各線を印刷時の太さで描きます。拡大すると太く、縮小すると細くなり、印刷結果と一致します。オフ：ズームに関係なくすべての線を細く描きます。個人の設定で、プロジェクトには保存されません。
 why-projection-3d = 3D ビューを開いて投影を切り替えてください。
 
 # Components

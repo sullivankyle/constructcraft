@@ -369,6 +369,9 @@ pub enum UiCommand {
     SunSettings,
     /// Switch the active 3D view between perspective and orthographic projection.
     ToggleProjection,
+    /// Show lines in 2D views and sheets at their printed weights (which
+    /// follow the zoom) or all thin (a preference, not part of the project).
+    LineWeights,
     /// Path trace the active 3D view in the render window.
     Render,
     OverrideGraphics,
@@ -610,6 +613,7 @@ impl UiCommand {
             ViewTemplates,
             SunSettings,
             ToggleProjection,
+            LineWeights,
             Render,
             OverrideGraphics,
             HideInView,
@@ -823,6 +827,7 @@ impl UiCommand {
             ViewTemplates => Icon::ViewTemplate,
             SunSettings => Icon::Sun,
             ToggleProjection => Icon::Projection,
+            LineWeights => Icon::LineStyles,
             Render => Icon::Render,
             OverrideGraphics => Icon::OverrideGraphics,
             HideInView | TempHide | TempHideCategory | TempPermanent => Icon::Hide,
@@ -1067,6 +1072,7 @@ impl UiCommand {
             ViewTemplates => t!("action-view-templates"),
             SunSettings => t!("action-sun-settings"),
             ToggleProjection => t!("action-toggle-projection"),
+            LineWeights => t!("action-line-weights"),
             Render => t!("action-render"),
             OverrideGraphics => t!("action-override-graphics"),
             HideInView => t!("action-hide-in-view"),
@@ -1317,6 +1323,7 @@ impl UiCommand {
             ViewTemplates => t!("cmd-desc-view-templates"),
             SunSettings => t!("cmd-desc-sun-settings"),
             ToggleProjection => t!("cmd-desc-toggle-projection"),
+            LineWeights => t!("cmd-desc-line-weights"),
             Render => t!("cmd-desc-render"),
             OverrideGraphics => t!("cmd-desc-override-graphics"),
             HideInView => t!("cmd-desc-hide-in-view"),
@@ -1449,6 +1456,7 @@ impl UiCommand {
             CreateSimilar => "CS",
             Section => "CT",
             ZoomFit => "ZE",
+            LineWeights => "TL",
             VisibilityGraphics => "VG",
             HideInView => "EH",
             TempHide => "HH",
@@ -1976,6 +1984,7 @@ impl UiCommand {
             MacroEditor => state.macro_editor.open,
             PluginConsole => state.plugins.console.open,
             ToggleRibbon => state.ribbon_collapsed,
+            LineWeights => state.prefs.line_weights,
             _ => false,
         }
     }
@@ -2586,6 +2595,7 @@ pub fn run(state: &mut AppState, ctx: &egui::Context, command: UiCommand) {
                 crate::view3d::toggle_projection(state, view);
             }
         }
+        LineWeights => state.prefs.line_weights = !state.prefs.line_weights,
         OverrideGraphics => crate::graphics_dialog::open_overrides(state),
         HideInView => actions::hide_in_view(state),
         TempHide => actions::temporary(state, "hide"),

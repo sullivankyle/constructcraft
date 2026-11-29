@@ -4783,7 +4783,13 @@ fn select(
         && (index > 0 || !c.ids().iter().all(|id| state.selection.contains(id)))
     {
         let only: BTreeSet<ElementId> = c.ids().iter().copied().collect();
-        let opts = PaintOptions { highlight: &only, px_per_mm: 0.0, mono: Some(HIGHLIGHT), only: Some(&only) };
+        let opts = PaintOptions {
+            highlight: &only,
+            px_per_mm: 0.0,
+            line_weights: false,
+            mono: Some(HIGHLIGHT),
+            only: Some(&only),
+        };
         paint_drawing(painter, drawing, xf, &opts);
     }
 
@@ -5042,7 +5048,13 @@ fn select(
             let delta = delta_of(*start, raw);
             let only: BTreeSet<_> = ids.iter().copied().collect();
             let ghost = Xf { origin: xf.origin - delta, ..*xf };
-            let opts = PaintOptions { highlight: &only, px_per_mm: 0.0, mono: Some(PREVIEW), only: Some(&only) };
+            let opts = PaintOptions {
+                highlight: &only,
+                px_per_mm: 0.0,
+                line_weights: false,
+                mono: Some(PREVIEW),
+                only: Some(&only),
+            };
             paint_drawing(painter, drawing, &ghost, &opts);
             let verb = if *copy { t!("label-copy") } else { t!("label-move") };
             label(painter, xf.to_screen(raw), format!("{verb} {}", format::length(delta.length())));

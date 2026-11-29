@@ -550,7 +550,8 @@ fn canvas(ui: &mut Ui, state: &mut AppState, kind: ComponentViewKind) {
     // Text stays readable when zoomed out.
     let px_per_mm = (cam.scale * f64::from(env.scale) / 1000.0).max(4.5);
     let none = Default::default();
-    paint_drawing(&painter, &view.drawing, &xf, &PaintOptions { highlight: &none, px_per_mm, mono: None, only: None });
+    let opts = PaintOptions { highlight: &none, px_per_mm, line_weights: false, mono: None, only: None };
+    paint_drawing(&painter, &view.drawing, &xf, &opts);
     if !view.errors.is_empty() {
         painter.text(
             rect.left_bottom() + vec2(8.0, -8.0),

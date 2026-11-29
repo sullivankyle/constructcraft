@@ -98,7 +98,7 @@ fn ghost(painter: &Painter, xf: &Xf, note: &TextNote, size: f64, scale: u32, px_
     let mut d = Drawing2D::default();
     cc_views::notes::draw_note(&mut d, note, size, scale, None);
     let none = BTreeSet::new();
-    let opts = PaintOptions { highlight: &none, px_per_mm, mono: Some(PREVIEW), only: None };
+    let opts = PaintOptions { highlight: &none, px_per_mm, line_weights: false, mono: Some(PREVIEW), only: None };
     paint_drawing(painter, &d, xf, &opts);
 }
 

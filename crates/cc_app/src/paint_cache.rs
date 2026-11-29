@@ -5,8 +5,9 @@
 //! move. [`PaintCache`] keeps each view's drawing tessellated at the view's
 //! zoom, in screen points relative to where it was built: a frame only
 //! moves the meshes by the pan since. It is built again when the drawing
-//! (its shared allocation), the zoom, the text scale or the pixel density
-//! changes, when the view pans past the area it was built for (the drawing
+//! (its shared allocation), the zoom (printed line weights widen with it),
+//! the text scale, the line weights shown or the pixel density changes,
+//! when the view pans past the area it was built for (the drawing
 //! is built for the view and a view's size around it, or all of it when it
 //! fits there), or when the frame's vertex budget changes what fits. A
 //! change of selection redraws only the chunks holding the elements whose
@@ -54,6 +55,8 @@ struct Entry {
     /// The view's transform when it was built: the meshes are in its screen points.
     reference: Xf,
     px_per_mm: f64,
+    /// Lines at their printed weights (see `PaintOptions::line_weights`).
+    line_weights: bool,
     pixels_per_point: f32,
     /// What was built, in the reference's screen points.
     area: Rect,
@@ -73,7 +76,8 @@ struct Entry {
 
 impl PaintCache {
     /// Paint `d`, the drawing of `view` belonging to `owner`, with `xf` and
-    /// the selection `highlight` (texts at `px_per_mm`). Returns the
+    /// the selection `highlight` (texts at `px_per_mm`, and lines at their
+    /// printed weights there with `line_weights`). Returns the
     /// transform it was painted with: `xf` moved by less than a pixel, so
     /// the cached meshes stay on whole pixels; what is drawn over the
     /// drawing should use it.
@@ -87,6 +91,7 @@ impl PaintCache {
         xf: Xf,
         highlight: &BTreeSet<ElementId>,
         px_per_mm: f64,
+        line_weights: bool,
     ) -> Xf {
         let ctx = painter.ctx();
         let pass = ctx.cumulative_pass_nr();
@@ -100,13 +105,14 @@ impl PaintCache {
             std::ptr::addr_eq(e.owner.as_ptr(), Rc::as_ptr(owner))
                 && e.reference.scale == xf.scale
                 && e.px_per_mm == px_per_mm
+                && e.line_weights == line_weights
                 && e.pixels_per_point == pixels_per_point
                 && e.vertices <= left
                 && (!e.refused || e.limit == left)
                 && (e.complete || e.area.contains_rect(clip.translate(-shift)))
         });
         if !fresh {
-            let entry = build(ctx, owner, d, xf, highlight, px_per_mm, clip, left);
+            let entry = build(ctx, owner, d, xf, highlight, (px_per_mm, line_weights), clip, left);
             self.builds += 1;
             self.entries.insert(view, entry);
         }
@@ -130,7 +136,7 @@ impl PaintCache {
             entry.offset = rounded;
         }
 
-        let opts = PaintOptions { highlight, px_per_mm, mono: None, only: None };
+        let opts = PaintOptions { highlight, px_per_mm, line_weights, mono: None, only: None };
         for piece in entry.chunks.iter().flatten() {
             match piece {
                 Piece::Mesh(mesh) => {
@@ -176,7 +182,7 @@ fn build<T: 'static>(
     d: &Drawing2D,
     xf: Xf,
     highlight: &BTreeSet<ElementId>,
-    px_per_mm: f64,
+    (px_per_mm, line_weights): (f64, bool),
     clip: Rect,
     left: usize,
 ) -> Entry {
@@ -186,7 +192,7 @@ fn build<T: 'static>(
         let (a, b) = (xf.to_screen(lo), xf.to_screen(hi));
         area.contains(a) && area.contains(b)
     }) || d.prims.is_empty();
-    let opts = PaintOptions { highlight, px_per_mm, mono: None, only: None };
+    let opts = PaintOptions { highlight, px_per_mm, line_weights, mono: None, only: None };
     let mut budget = Budget::with_left(left);
     let mut drawn = vec![false; d.prims.len()];
     let mut tess = tessellator(ctx);
@@ -206,6 +212,7 @@ fn build<T: 'static>(
         pass: ctx.cumulative_pass_nr(),
         reference: xf,
         px_per_mm,
+        line_weights,
         pixels_per_point: ctx.pixels_per_point(),
         area,
         complete,
@@ -281,7 +288,13 @@ impl Entry {
         let changed: BTreeSet<ElementId> = self.highlight.symmetric_difference(highlight).copied().collect();
         let mut affected: Vec<usize> = d.prims_of(&changed).into_iter().map(|i| i / CHUNK).collect();
         affected.dedup();
-        let opts = PaintOptions { highlight, px_per_mm: self.px_per_mm, mono: None, only: None };
+        let opts = PaintOptions {
+            highlight,
+            px_per_mm: self.px_per_mm,
+            line_weights: self.line_weights,
+            mono: None,
+            only: None,
+        };
         let mut tess = tessellator(ctx);
         for c in &affected {
             let start = c * CHUNK;
@@ -374,12 +387,13 @@ mod tests {
         let xf = Xf { screen: Pos2::new(300.0, 700.0), origin: DVec2::ZERO, scale: 40.0 };
         let fresh = |xf: Xf, highlight: &BTreeSet<ElementId>| {
             frame(&ctx, |p| {
-                paint_drawing(p, &d, &xf, &PaintOptions { highlight, px_per_mm: 4.0, mono: None, only: None })
+                let opts = PaintOptions { highlight, px_per_mm: 4.0, line_weights: false, mono: None, only: None };
+                paint_drawing(p, &d, &xf, &opts)
             })
         };
         let cached = |cache: &mut PaintCache, xf: Xf, highlight: &BTreeSet<ElementId>| {
             let mut painted = None;
-            let v = frame(&ctx, |p| painted = Some(cache.paint(p, view, &d, &d, xf, highlight, 4.0)));
+            let v = frame(&ctx, |p| painted = Some(cache.paint(p, view, &d, &d, xf, highlight, 4.0, false)));
             (v, painted)
         };
         let (first, painted) = cached(&mut cache, xf, &none);
@@ -405,6 +419,28 @@ mod tests {
         assert_eq!(cache.counts().0, 2);
     }
 
+    /// Turning printed line weights on or off builds the drawing again, and
+    /// the cached lines take the widths painting it afresh gives.
+    #[test]
+    fn line_weights_build_again() {
+        let ctx = egui::Context::default();
+        let d = Rc::new(drawing());
+        let mut cache = PaintCache::default();
+        let none = BTreeSet::new();
+        let xf = Xf { screen: Pos2::new(300.0, 700.0), origin: DVec2::ZERO, scale: 40.0 };
+        for line_weights in [false, false, true, true, false] {
+            let v = frame(&ctx, |p| {
+                cache.paint(p, ViewId(1), &d, &d, xf, &none, 6.0, line_weights);
+            });
+            let fresh = frame(&ctx, |p| {
+                let opts = PaintOptions { highlight: &none, px_per_mm: 6.0, line_weights, mono: None, only: None };
+                paint_drawing(p, &d, &xf, &opts)
+            });
+            same(&v, &fresh);
+        }
+        assert_eq!(cache.counts().0, 3, "built again only when the line weights change");
+    }
+
     /// A pan past the area built for builds again; a drawing that fits the
     /// area never does.
     #[test]
@@ -421,21 +457,21 @@ mod tests {
         let at = |x: f64| Xf { screen: Pos2::new(600.0, 450.0), origin: DVec2::new(x, 0.0), scale: 100.0 };
         for x in [0.0, 5.0, 1000.0, 1005.0] {
             frame(&ctx, |p| {
-                cache.paint(p, ViewId(1), &d, &d, at(x), &none, 1.0);
+                cache.paint(p, ViewId(1), &d, &d, at(x), &none, 1.0, false);
             });
         }
         assert_eq!(cache.counts().0, 2);
         let whole = |x: f64| Xf { scale: 0.5, ..at(x) };
         for x in [0.0, 500.0, 1500.0] {
             frame(&ctx, |p| {
-                cache.paint(p, ViewId(1), &d, &d, whole(x), &none, 1.0);
+                cache.paint(p, ViewId(1), &d, &d, whole(x), &none, 1.0, false);
             });
         }
         assert_eq!(cache.counts().0, 3);
         // Another drawing (a new revision) builds again.
         let other = Rc::new((*d).clone());
         frame(&ctx, |p| {
-            cache.paint(p, ViewId(1), &other, &other, whole(0.0), &none, 1.0);
+            cache.paint(p, ViewId(1), &other, &other, whole(0.0), &none, 1.0, false);
         });
         assert_eq!(cache.counts().0, 4);
     }

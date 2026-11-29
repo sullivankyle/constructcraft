@@ -2,7 +2,7 @@
 
 use cc_core::ElementId;
 use cc_core::raster::RasterImage;
-use cc_views::{Drawing2D, LineStyle, Prim};
+use cc_views::{Drawing2D, LineStyle, Pen, Prim};
 use egui::{Color32, Painter, Pos2, Shape, Stroke};
 use glam::DVec2;
 use std::collections::BTreeSet;
@@ -67,12 +67,23 @@ impl<T: PlanScreen + ?Sized> PlanScreen for &T {
     }
 }
 
-/// Screen points per paper millimeter of pen width (the default pens are
-/// drawn at about this ratio).
+/// Screen points per paper millimeter of a pen's own weight with fixed
+/// widths (the default pens are drawn at about this ratio).
 const PX_PER_PEN_MM: f32 = 4.0;
+/// Narrowest line drawn at its printed weight, screen points: a thin pen
+/// zoomed far out would vanish.
+pub const MIN_WEIGHT_PX: f32 = 0.5;
+/// Widest line drawn at its printed weight, screen points (zoomed far in).
+pub const MAX_WEIGHT_PX: f32 = 48.0;
+/// What a highlighted line adds to its width.
+const HIGHLIGHT_EXTRA: f32 = 0.6;
+/// A highlighted line drawn at its printed weight is at least this wide
+/// (before [`HIGHLIGHT_EXTRA`]), so a selected thin line still reads.
+const MIN_HIGHLIGHT_PX: f32 = 1.5;
 
-pub fn stroke_for(style: LineStyle, highlighted: bool) -> Stroke {
-    let (width, color) = match style {
+/// The fixed screen width (points) and color of a style's lines.
+fn fixed_pen(style: LineStyle) -> (f32, Color32) {
+    match style {
         LineStyle::Cut => (2.0, Color32::from_gray(10)),
         LineStyle::Projection => (1.0, Color32::from_gray(45)),
         LineStyle::Thin | LineStyle::Hatch => (0.6, Color32::from_gray(95)),
@@ -80,8 +91,35 @@ pub fn stroke_for(style: LineStyle, highlighted: bool) -> Stroke {
         LineStyle::Annotation => (0.9, Color32::from_rgb(30, 90, 170)),
         LineStyle::Center => (0.8, Color32::from_rgb(30, 90, 170)),
         LineStyle::Faint => (0.6, Color32::from_gray(175)),
+    }
+}
+
+/// The stroke of a style's lines at their fixed screen width.
+pub fn stroke_for(style: LineStyle, highlighted: bool) -> Stroke {
+    let (width, color) = fixed_pen(style);
+    if highlighted { Stroke::new(width + HIGHLIGHT_EXTRA, HIGHLIGHT) } else { Stroke::new(width, color) }
+}
+
+/// The screen width (points) of a line of `style` with the view graphics
+/// overrides `pen`.
+///
+/// With `weights` (screen points per paper millimeter) the line takes its
+/// printed width: the pen's millimeters ([`LineStyle::resolve`]), as the
+/// PDF, SVG and PNG exports draw them, so it widens as the view zooms in
+/// and narrows as it zooms out, between [`MIN_WEIGHT_PX`] and
+/// [`MAX_WEIGHT_PX`]. Without, each style has one fixed width whatever the
+/// zoom (a pen's own weight at [`PX_PER_PEN_MM`]): the thin lines view.
+pub fn line_width(style: LineStyle, pen: Option<&Pen>, weights: Option<f64>, highlighted: bool) -> f32 {
+    let Some(px_per_mm) = weights else {
+        let width = match pen.filter(|p| p.weight.is_some()) {
+            Some(p) => (style.resolve(Some(p)).width as f32 * PX_PER_PEN_MM).clamp(0.4, 8.0),
+            None => fixed_pen(style).0,
+        };
+        return if highlighted { width + HIGHLIGHT_EXTRA } else { width };
     };
-    if highlighted { Stroke::new(width + 0.6, HIGHLIGHT) } else { Stroke::new(width, color) }
+    let printed = (style.resolve(pen).width * px_per_mm) as f32;
+    let width = if printed.is_nan() { MIN_WEIGHT_PX } else { printed.clamp(MIN_WEIGHT_PX, MAX_WEIGHT_PX) };
+    if highlighted { width.max(MIN_HIGHLIGHT_PX) + HIGHLIGHT_EXTRA } else { width }
 }
 
 fn is_convex(pts: &[Pos2]) -> bool {
@@ -155,8 +193,11 @@ fn tint(c: [u8; 4], highlighted: bool) -> Color32 {
 
 pub struct PaintOptions<'a> {
     pub highlight: &'a BTreeSet<ElementId>,
-    /// Screen pixels per paper millimeter, for text.
+    /// Screen pixels per paper millimeter, for text (and line weights).
     pub px_per_mm: f64,
+    /// Draw lines at their printed weights at `px_per_mm` (see
+    /// [`line_width`]); otherwise at fixed widths whatever the zoom.
+    pub line_weights: bool,
     /// Draw everything in a single color (ghost previews).
     pub mono: Option<Color32>,
     /// Only elements in this set (ghost previews).
@@ -395,15 +436,13 @@ pub(crate) fn prim_shapes(
             }
             let background = element.is_some_and(|e| d.background.contains(&e));
             let mut stroke = stroke_for(*style, hl);
+            stroke.width = line_width(*style, pen.as_ref(), opts.line_weights.then_some(opts.px_per_mm), hl);
             // View graphics overrides: paper millimeters at the screen's pen scale.
             let mut dashes: Option<Vec<f32>> = None;
             if let Some(p) = pen {
                 let r = style.resolve(Some(p));
                 if !hl {
                     stroke.color = Color32::from_rgb(r.color[0], r.color[1], r.color[2]);
-                }
-                if p.weight.is_some() {
-                    stroke.width = (r.width as f32 * PX_PER_PEN_MM).clamp(0.4, 8.0) + if hl { 0.6 } else { 0.0 };
                 }
                 if p.pattern.is_some() {
                     dashes = Some(r.dashes.iter().map(|d| (*d as f32 * PX_PER_PEN_MM).max(1.0)).collect());
@@ -621,13 +660,96 @@ mod tests {
     fn paint(d: &Drawing2D, scale: f64) -> usize {
         let ctx = egui::Context::default();
         let none = BTreeSet::new();
-        let opts = PaintOptions { highlight: &none, px_per_mm: 4.0, mono: None, only: None };
+        let opts = PaintOptions { highlight: &none, px_per_mm: 4.0, line_weights: false, mono: None, only: None };
         let xf = Xf { screen: Pos2::new(0.0, 800.0), origin: DVec2::ZERO, scale };
         ctx.begin_pass(egui::RawInput::default());
         paint_drawing(&ctx.layer_painter(egui::LayerId::background()), d, &xf, &opts);
         let mut output = ctx.end_pass();
         output.textures_delta.clear();
         vertices(&ctx.tessellate(output.shapes, output.pixels_per_point))
+    }
+
+    /// Printed line weights follow the zoom: the pen's paper millimeters at
+    /// the screen's points per millimeter, as the exports draw them.
+    #[test]
+    fn printed_line_weights_follow_the_zoom() {
+        let width = |style: LineStyle, px_per_mm: f64| line_width(style, None, Some(px_per_mm), false);
+        // At 4 points per paper millimeter a 0.5 mm cut pen is 2 points wide.
+        assert!((width(LineStyle::Cut, 4.0) - 2.0).abs() < 1e-5);
+        assert!((width(LineStyle::Projection, 4.0) - 1.0).abs() < 1e-5);
+        // Zooming in widens, zooming out narrows.
+        assert!(width(LineStyle::Cut, 8.0) > width(LineStyle::Cut, 4.0));
+        assert!(width(LineStyle::Cut, 2.0) < width(LineStyle::Cut, 4.0));
+        // The cut and projection weights keep their order above the minimum.
+        for k in [2.5, 4.0, 20.0] {
+            assert!(width(LineStyle::Cut, k) > width(LineStyle::Projection, k));
+        }
+        // Far out a line keeps the minimum; far in, the cap; bad scales the minimum.
+        assert_eq!(width(LineStyle::Thin, 0.01), MIN_WEIGHT_PX);
+        assert_eq!(width(LineStyle::Cut, 1e6), MAX_WEIGHT_PX);
+        assert_eq!(width(LineStyle::Cut, f64::NAN), MIN_WEIGHT_PX);
+        assert_eq!(width(LineStyle::Cut, -3.0), MIN_WEIGHT_PX);
+        // A view graphics weight is printed the same way.
+        let pen = Pen { weight: Some(1.0), ..Default::default() };
+        assert!((line_width(LineStyle::Thin, Some(&pen), Some(3.0), false) - 3.0).abs() < 1e-5);
+        // Highlighted lines stay readable: at least 1.5 points, plus the highlight's extra.
+        let hl = line_width(LineStyle::Thin, None, Some(0.01), true);
+        assert!((hl - (MIN_HIGHLIGHT_PX + HIGHLIGHT_EXTRA)).abs() < 1e-5);
+        assert!(line_width(LineStyle::Cut, None, Some(20.0), true) > width(LineStyle::Cut, 20.0));
+    }
+
+    /// Without printed weights every line keeps its fixed screen width,
+    /// whatever the zoom: the widths drawn before line weights existed.
+    #[test]
+    fn fixed_line_widths_ignore_the_zoom() {
+        let fixed = [
+            (LineStyle::Cut, 2.0),
+            (LineStyle::Projection, 1.0),
+            (LineStyle::Thin, 0.6),
+            (LineStyle::Hatch, 0.6),
+            (LineStyle::Hidden, 0.8),
+            (LineStyle::Annotation, 0.9),
+            (LineStyle::Center, 0.8),
+            (LineStyle::Faint, 0.6),
+        ];
+        for (style, w) in fixed {
+            assert_eq!(line_width(style, None, None, false), w, "{style:?}");
+            assert_eq!(line_width(style, None, None, true), w + HIGHLIGHT_EXTRA, "{style:?}");
+            assert_eq!(stroke_for(style, false).width, w);
+        }
+        // A view graphics weight: 4 points a millimeter, within 0.4 and 8.
+        let pen = |w: f64| Pen { weight: Some(w), ..Default::default() };
+        assert!((line_width(LineStyle::Thin, Some(&pen(0.5)), None, false) - 2.0).abs() < 1e-5);
+        assert_eq!(line_width(LineStyle::Thin, Some(&pen(5.0)), None, false), 8.0);
+        assert_eq!(line_width(LineStyle::Thin, Some(&pen(0.01)), None, false), 0.4);
+        // A pen with only a color keeps the style's width.
+        let colored = Pen { color: Some([255, 0, 0]), ..Default::default() };
+        assert_eq!(line_width(LineStyle::Cut, Some(&colored), None, false), 2.0);
+    }
+
+    /// Painting with printed weights draws a cut line wider when zoomed in.
+    #[test]
+    fn painted_lines_take_their_printed_weight() {
+        let ctx = egui::Context::default();
+        let none = BTreeSet::new();
+        let mut d = Drawing2D::default();
+        d.line(DVec2::new(0.0, 1.0), DVec2::new(5.0, 1.0), LineStyle::Cut, Some(ElementId(1)));
+        let clip = egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 800.0));
+        let xf = Xf { screen: Pos2::new(0.0, 800.0), origin: DVec2::ZERO, scale: 100.0 };
+        let stroke = |px_per_mm: f64, line_weights: bool| {
+            let opts = PaintOptions { highlight: &none, px_per_mm, line_weights, mono: None, only: None };
+            let mut budget = Budget::with_left(1000);
+            let mut out = Vec::new();
+            prim_shapes(&ctx, &d, &d.prims[0], &xf, &opts, clip, &mut Gate::Budget(&mut budget), &mut out);
+            match out.as_slice() {
+                [Shape::LineSegment { stroke, .. }] => stroke.width,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert!((stroke(10.0, true) - 5.0).abs() < 1e-5);
+        assert!((stroke(1.0, true) - MIN_WEIGHT_PX).abs() < 1e-5);
+        assert_eq!(stroke(10.0, false), 2.0);
+        assert_eq!(stroke(1.0, false), 2.0);
     }
 
     /// Issue #318: a text too small to read still shows, as a line where
@@ -641,7 +763,7 @@ mod tests {
         let clip = egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 800.0));
         let xf = Xf { screen: Pos2::new(0.0, 800.0), origin: DVec2::ZERO, scale: 100.0 };
         let drawn = |px_per_mm: f64| {
-            let opts = PaintOptions { highlight: &none, px_per_mm, mono: None, only: None };
+            let opts = PaintOptions { highlight: &none, px_per_mm, line_weights: false, mono: None, only: None };
             let mut budget = Budget::with_left(1000);
             let mut out = Vec::new();
             let r = prim_shapes(&ctx, &d, &d.prims[0], &xf, &opts, clip, &mut Gate::Budget(&mut budget), &mut out);
@@ -665,7 +787,7 @@ mod tests {
     fn the_line_estimate_covers_what_egui_makes() {
         for ppp in [1.0, 1.5, 2.0] {
             let mut tess = egui::epaint::Tessellator::new(ppp, Default::default(), [1024, 1024], Vec::new());
-            for width in [0.4, 0.6, 1.0, 2.0, 2.6, 8.6] {
+            for width in [0.4, 0.6, 1.0, 2.0, 2.6, 8.6, 48.6] {
                 for (a, b) in [((0.0, 0.0), (100.0, 37.0)), ((0.5, 3.0), (0.5, 90.0)), ((0.0, 0.0), (0.3, 0.2))] {
                     let mut mesh = egui::Mesh::default();
                     let shape = Shape::line_segment(

@@ -116,7 +116,7 @@ pub(crate) fn paint_ghost(
     t: &PlanTransform,
 ) {
     let g = ghost(drawing, ids, t);
-    let opts = PaintOptions { highlight: ids, px_per_mm: 0.0, mono: Some(PREVIEW), only: None };
+    let opts = PaintOptions { highlight: ids, px_per_mm: 0.0, line_weights: false, mono: Some(PREVIEW), only: None };
     paint_drawing(painter, &g, xf, &opts);
 }
 
