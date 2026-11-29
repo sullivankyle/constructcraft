@@ -15,7 +15,7 @@ use crate::t;
 use crate::table::{readonly_row, row, section};
 use crate::tools::Drag;
 use cc_core::section_ref::SectionReference;
-use cc_core::{ElementId, ElementKind, View, ViewCategory, ViewId, ViewKind};
+use cc_core::{ElementId, ElementKind, View, ViewId, ViewKind};
 use cc_engine::Ref;
 use cc_engine::commands::section_ref::SectionReferenceCreate;
 use cc_views::{Drawing2D, SectionHandle};
