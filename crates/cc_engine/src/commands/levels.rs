@@ -121,7 +121,10 @@ impl Command for LevelCreate {
             if plans {
                 for kind in [ViewKind::floor_plan(id), ViewKind::ceiling_plan(id)] {
                     let vid = ViewId(e.alloc_id());
-                    e.add_view(View::new(vid, name.clone(), 50, kind));
+                    // The floor plan starts with a view range.
+                    let mut view = View::new(vid, name.clone(), 50, kind);
+                    view.range = view.default_range(e.project());
+                    e.add_view(view);
                 }
             }
             Ok(id)

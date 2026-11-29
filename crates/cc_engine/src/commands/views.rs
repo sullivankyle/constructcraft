@@ -231,7 +231,10 @@ impl Command for ViewCreate {
         let scale = given_scale.unwrap_or(scale).max(1);
         let id = edit(s, tx, |e| {
             let id = ViewId(e.alloc_id());
-            Ok(e.add_view(View::new(id, name, scale, kind)))
+            // New floor plans start with a view range.
+            let mut view = View::new(id, name, scale, kind);
+            view.range = view.default_range(e.project());
+            Ok(e.add_view(view))
         })?;
         Ok(view_out(s, id))
     }

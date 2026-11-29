@@ -441,7 +441,14 @@ impl Project {
         };
         let (plan_scale, model_scale) = (s.plan_scale, s.model_scale);
         let plan = add_view(&mut p, &n("tpl-level-ground"), plan_scale, ViewKind::floor_plan(ground));
-        add_view(&mut p, &n("tpl-level-first"), plan_scale, ViewKind::floor_plan(first));
+        let upper = add_view(&mut p, &n("tpl-level-first"), plan_scale, ViewKind::floor_plan(first));
+        // New floor plans start with a view range.
+        for id in [plan, upper] {
+            let range = p.view(id).and_then(|v| v.default_range(&p));
+            if let Some(v) = p.views.get_mut(&id) {
+                v.range = range;
+            }
+        }
         add_view(&mut p, &n("tpl-level-ground"), plan_scale, ViewKind::ceiling_plan(ground));
         add_view(&mut p, &n("tpl-level-first"), plan_scale, ViewKind::ceiling_plan(first));
         let threed = add_view(

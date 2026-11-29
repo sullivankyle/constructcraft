@@ -69,10 +69,48 @@ fn range_of(s: &Session, view: u64) -> Option<ViewRange> {
 }
 
 #[test]
+fn new_floor_plans_start_with_a_range() {
+    let (mut s, levels, _, _) = tower();
+    // The template's plans and those of new levels.
+    for level in &levels {
+        assert_eq!(range_of(&s, plan_of(&s, *level)), Some(ViewRange::default()), "{level}");
+    }
+    // Plans made by view_create, a structural plan too; not ceiling plans.
+    let plan = id(&run(&mut s, "view_create", json!({"kind": "floor_plan", "level": levels[1]})));
+    assert_eq!(range_of(&s, plan), Some(ViewRange::default()));
+    let structural = id(&run(&mut s, "view_create", json!({"kind": "structural_plan", "level": levels[2]})));
+    assert_eq!(range_of(&s, structural), Some(ViewRange::default()));
+    let ceiling = id(&run(&mut s, "view_create", json!({"kind": "ceiling_plan", "level": levels[1]})));
+    assert_eq!(range_of(&s, ceiling), None);
+    // A copy keeps its plan's range.
+    run(&mut s, "view_range_set", json!({"views": [plan], "depth": {"level": "below"}}));
+    let copy = id(&run(&mut s, "view_duplicate", json!({"view": plan})));
+    assert_eq!(range_of(&s, copy), range_of(&s, plan));
+}
+
+/// Levels closer together than the cut height: a new plan's top sits on
+/// its cut plane, so the range is in order and can be set again as it is.
+#[test]
+fn dense_levels_get_a_range_in_order() {
+    let mut s = Session::default();
+    let first = id(&run(&mut s, "levels_list", json!({}))[1]);
+    let mezzanine = id(&run(&mut s, "level_create", json!({"name": "Mezzanine", "above": first, "height": 0.6})));
+    run(&mut s, "level_create", json!({"name": "Loft", "above": mezzanine, "height": 0.6}));
+    let plan = plan_of(&s, mezzanine);
+    let range = range_of(&s, plan).unwrap();
+    assert_eq!(range.top, RangePlane { level: RangeLevel::This, offset: 1.2 });
+    run(&mut s, "view_range_set", json!({"views": [plan]}));
+    let v = run(&mut s, "view_get", json!({"view": plan}));
+    assert_eq!(v["range_elevations"]["top"], v["range_elevations"]["cut"]);
+}
+
+#[test]
 fn a_plan_without_a_range_draws_only_its_own_level() {
     let (mut s, levels, column, beam) = tower();
     let first = plan_of(&s, levels[1]);
-    // As before ranges: the column of the ground floor is not in the first floor's plan.
+    // As before ranges (a plan of an older file): the column of the ground
+    // floor is not in the first floor's plan.
+    run(&mut s, "view_range_set", json!({"views": [first], "clear": true}));
     assert_eq!(range_of(&s, first), None);
     assert_eq!(run(&mut s, "view_get", json!({"view": first}))["range"], Value::Null);
     assert!(lines(&mut s, first, column).is_empty());
@@ -103,7 +141,7 @@ fn one_plan_gets_a_range_and_draws_the_column_through_it() {
     let low = json!({"views": [first], "top": {"level": "this", "offset": 2.0}});
     run(&mut s, "view_range_set", low);
     assert!(lines(&mut s, first, beam).is_empty());
-    assert_eq!(range_of(&s, plan_of(&s, levels[2])), None);
+    assert_eq!(range_of(&s, plan_of(&s, levels[2])), Some(ViewRange::default()));
     // Clearing goes back to the plan's own level.
     run(&mut s, "view_range_set", json!({"views": [first], "clear": true}));
     assert_eq!(range_of(&s, first), None);
@@ -125,7 +163,7 @@ fn many_plans_and_every_plan_at_once() {
         assert_eq!(v["params"]["cut_height"], json!(1.5));
         assert!(all(&lines(&mut s, p, column), LineStyle::Cut));
     }
-    assert_eq!(range_of(&s, plans[3]), None);
+    assert_eq!(range_of(&s, plans[3]), Some(ViewRange::default()));
     // Every floor plan: structural and services plans too.
     let out = run(&mut s, "view_range_set", json!({"all": true, "depth": {"level": "below"}}));
     let floor_plans = s.project().views.values().filter(|v| v.kind.takes_range()).count();
@@ -140,6 +178,9 @@ fn many_plans_and_every_plan_at_once() {
 fn a_range_set_is_one_undo_step() {
     let (mut s, levels, column, _) = tower();
     let first = plan_of(&s, levels[1]);
+    run(&mut s, "view_range_set", json!({"all": true, "clear": true}));
+    assert!(s.project().views.values().all(|v| v.range.is_none()));
+    assert!(lines(&mut s, first, column).is_empty());
     run(&mut s, "view_range_set", json!({"all": true}));
     assert!(all(&lines(&mut s, first, column), LineStyle::Cut));
     run(&mut s, "undo", json!({}));
@@ -176,7 +217,7 @@ fn ranges_out_of_order_and_wrong_views_are_refused() {
     let ceiling = id(&run(&mut s, "view_create", json!({"kind": "ceiling_plan"})));
     assert_eq!(fails(&mut s, "view_range_set", json!({"views": [ceiling]})), ErrorCode::InvalidArguments);
     // Nothing changed.
-    assert_eq!(range_of(&s, first), None);
+    assert_eq!(range_of(&s, first), Some(ViewRange::default()));
     // view_set takes the range too, checked the same way, and a cut height out of it is refused.
     run(&mut s, "view_set", json!({"view": first, "range": {"depth": {"level": "below"}}}));
     assert_eq!(range_of(&s, first).unwrap().depth.level, RangeLevel::Below);
@@ -200,7 +241,7 @@ fn a_template_sets_the_range_of_its_plans() {
         assert_eq!(range_of(&s, p).unwrap().depth.level, RangeLevel::Below, "{p}");
         assert!(all(&lines(&mut s, p, column), LineStyle::Cut));
     }
-    assert_eq!(range_of(&s, plans[3]), None);
+    assert_eq!(range_of(&s, plans[3]).unwrap().depth.level, RangeLevel::This);
     // The plans' range is the template's: setting it on one is refused,
     // and `all` skips them.
     let set = json!({"views": [plans[1]], "top": {"offset": 0.5}});
@@ -215,7 +256,7 @@ fn a_template_sets_the_range_of_its_plans() {
     // Undo takes the template's range back from its plans.
     run(&mut s, "undo", json!({}));
     run(&mut s, "undo", json!({}));
-    assert_eq!(range_of(&s, plans[1]), None);
+    assert_eq!(range_of(&s, plans[1]).unwrap().depth.level, RangeLevel::This);
     // Without the template controlling it, plans keep their own.
     run(&mut s, "redo", json!({}));
     run(&mut s, "template_set", json!({"template": t, "include": {"view_range": false}}));
@@ -235,17 +276,19 @@ fn deleting_a_level_a_range_measures_from_leaves_the_plans_own() {
     assert_eq!(r.depth.level, RangeLevel::This);
 }
 
-/// A range in a saved file is read back as it was; an older file, without
-/// ranges, reads with none.
+/// A range in a saved file is read back as it was; a plan without one (as
+/// in older files) reads with none.
 #[test]
 fn ranges_are_saved_and_read_back() {
     let (mut s, levels, _, _) = tower();
     let first = plan_of(&s, levels[1]);
     run(&mut s, "view_range_set", json!({"views": [first], "depth": {"level": "unlimited"}}));
+    let ground = plan_of(&s, levels[0]);
+    run(&mut s, "view_range_set", json!({"views": [ground], "clear": true}));
     let text = cc_core::to_ron(s.project()).unwrap();
     let back = cc_core::from_ron(&text).unwrap();
     assert_eq!(back.view(ViewId(first)).unwrap().range, range_of(&s, first));
     assert_eq!(back.view(ViewId(first)).unwrap().range.unwrap().depth.level, RangeLevel::Unlimited);
-    let others = back.views.values().filter(|v| v.id.0 != first).all(|v| v.range.is_none());
-    assert!(others && !text.contains("range: None"));
+    assert!(back.views.values().all(|v| v.range == range_of(&s, v.id.0)));
+    assert!(back.view(ViewId(ground)).unwrap().range.is_none() && !text.contains("range: None"));
 }

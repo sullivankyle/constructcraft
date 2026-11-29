@@ -82,6 +82,22 @@ impl Default for ViewRange {
 pub const MAX_OFFSET: f64 = 1e4;
 
 impl ViewRange {
+    /// The range a new floor plan of `level` cut `cut_height` above it
+    /// starts with: the bottom and the view depth at the level, the top at
+    /// the level above, or on the cut plane when the level above is lower
+    /// than it (levels closer together than the cut height), so it is
+    /// always in order when made.
+    pub fn for_plan(project: &Project, level: LevelId, cut_height: f64) -> Self {
+        let cut = project.level_elevation(level) + cut_height;
+        let top = match project.level_above(level) {
+            Some(above) if above.elevation < cut && cut_height.abs() < MAX_OFFSET => {
+                RangePlane { level: RangeLevel::This, offset: cut_height }
+            }
+            _ => RangePlane::level_above(),
+        };
+        ViewRange { top, ..ViewRange::default() }
+    }
+
     /// The elevations of the range in a plan of `level` cut `cut_height`
     /// above it, as given (see [`Heights::ordered`]).
     pub fn heights(&self, project: &Project, level: LevelId, cut_height: f64) -> Heights {
@@ -213,6 +229,21 @@ mod tests {
         assert_eq!(heights().ordered(), heights());
         let open = Heights { top: f64::INFINITY, cut: 1.2, bottom: 0.0, depth: f64::NEG_INFINITY };
         assert_eq!(open.ordered(), open);
+    }
+
+    #[test]
+    fn new_plans_get_a_range_in_order() {
+        let mut p = Project::from_template();
+        let (ground, first) = (p.levels[0].id, p.levels[1].id);
+        assert_eq!(ViewRange::for_plan(&p, ground, 1.2), ViewRange::default());
+        // Levels closer together than the cut height: the top on the cut plane.
+        p.levels[1].elevation = 0.6;
+        let r = ViewRange::for_plan(&p, ground, 1.2);
+        assert_eq!(r.top, RangePlane { level: RangeLevel::This, offset: 1.2 });
+        assert!(r.heights(&p, ground, 1.2).is_ordered());
+        // The highest level has no limit above.
+        assert_eq!(ViewRange::for_plan(&p, first, 1.2), ViewRange::default());
+        assert!(ViewRange::default().heights(&p, first, 1.2).is_ordered());
     }
 
     #[test]

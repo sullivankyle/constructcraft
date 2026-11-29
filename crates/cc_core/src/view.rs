@@ -1001,6 +1001,13 @@ impl View {
         Some(self.range?.heights(project, level, cut_height).ordered())
     }
 
+    /// The view range a new floor plan starts with (see
+    /// [`crate::view_range::ViewRange::for_plan`]); `None` for other views.
+    pub fn default_range(&self, project: &crate::Project) -> Option<crate::view_range::ViewRange> {
+        let ViewKind::FloorPlan { level, cut_height, .. } = self.kind else { return None };
+        Some(crate::view_range::ViewRange::for_plan(project, level, cut_height))
+    }
+
     /// Whether the view can label fittings: a floor plan of services.
     pub fn takes_fitting_tags(&self) -> bool {
         matches!(self.kind, ViewKind::FloorPlan { mep: Some(_), .. })
