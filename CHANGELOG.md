@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Keyboard shortcuts of one to three letters or digits (`L`, `DI`, `WAF`), optionally after one modifier (`Ctrl+Q`, `Shift+D`, `Alt+WA`), confirmed with Enter or Space; the status bar shows the keys typed so far and the commands they start. *Run two-letter shortcuts at once* (Preferences → Keyboard shortcuts, on by default) keeps two-letter keys running as soon as they are typed, as before; turned off, every shortcut waits for Enter or Space. An optional timeout forgets typed keys. The standard Ctrl letters are refused, keys two commands share are marked, plugin commands can have keys, and *Import…*/*Export…* carry the keys between computers in a `keyboard-shortcuts.txt` file (`CommandId=KEYS` lines). Two-letter keys set in earlier versions are kept.
 - Russian unit symbols such as `мм`, `м²` and `м³` in the interface, drawings and exports. Length fields accept both Latin and Cyrillic unit suffixes.
 
 ### Changed

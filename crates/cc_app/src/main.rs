@@ -40,6 +40,7 @@ mod i18n;
 mod icons;
 mod interior_ui;
 mod jobs;
+mod keymap;
 mod level_head_ui;
 mod level_mark_ui;
 mod library;

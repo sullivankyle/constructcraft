@@ -1,10 +1,12 @@
 //! Top-level eframe application: layout, dock and keyboard shortcuts.
 
+use crate::commands::Target;
 use crate::i18n::Language;
+use crate::keymap::Shortcut;
 use crate::state::{AppState, PendingAction};
 use crate::theme::PALETTE;
 use crate::tools::Tool;
-use crate::{actions, canvas, dialogs, ribbon, schedule_ui, sheet, t, theme, view3d};
+use crate::{actions, canvas, dialogs, keymap, ribbon, schedule_ui, sheet, t, theme, view3d};
 use cc_core::{Document, Project, ViewCategory, ViewId};
 use egui::{Event, Key, Modifiers, Ui, WidgetText};
 use egui_dock::tab_viewer::OnCloseResponse;
@@ -312,6 +314,7 @@ pub(crate) fn shortcuts(ctx: &egui::Context, state: &mut AppState) {
     if ctx.memory(|m| m.focused().is_some()) {
         return;
     }
+    shortcut_confirm(ctx, state);
     let (escape, delete, backspace, space, events) = ctx.input(|i| {
         let keys = (i.key_pressed(Key::Escape), i.key_pressed(Key::Delete), i.key_pressed(Key::Backspace));
         (keys.0, keys.1, keys.2, i.key_pressed(Key::Space), i.events.clone())
@@ -357,8 +360,16 @@ pub(crate) fn shortcuts(ctx: &egui::Context, state: &mut AppState) {
         }
         return;
     }
-    if escape {
+    // With every shortcut waiting for Enter or Space, Esc first drops the keys being typed.
+    let pending = !state.prefs.shortcut_immediate && state.key_buffer.fresh && !state.key_buffer.is_empty();
+    if escape && pending {
+        state.key_buffer.clear();
+    } else if escape {
         escape_step(state);
+    }
+    // Enter and Space run the keys only right after they are typed.
+    if delete || backspace || ctx.input(|i| i.pointer.any_pressed()) {
+        state.key_buffer.fresh = false;
     }
     if delete {
         match state.sheet_selection {
@@ -395,26 +406,87 @@ pub(crate) fn shortcuts(ctx: &egui::Context, state: &mut AppState) {
             _ => {}
         }
     }
+    // Shortcuts come from the command table, as the tooltips show them (read once a key needs them).
+    let mut bindings: Option<Vec<(Shortcut, Target)>> = None;
+    let immediate = state.prefs.shortcut_immediate;
+    let now = ctx.input(|i| i.time);
+    // The text a key held with a modifier made is not typed again.
+    let mut skip_text = false;
+    let has_digit = |s: &Shortcut| s.modifier.is_none() && s.keys.contains(|c: char| c.is_ascii_digit());
     for event in events {
-        let Event::Text(text) = event else { continue };
-        for ch in text.chars() {
-            if typing_length && crate::detail_ui::typed_target(state).type_char(ch, two_lengths) {
-                continue;
+        match event {
+            // A letter or digit with one modifier, when a shortcut has that modifier.
+            Event::Key { key, pressed: true, repeat: false, modifiers, .. } => {
+                let (Some(ch), Some(modifier)) = (keymap::key_char(key), keymap::Modifier::held(modifiers)) else {
+                    continue;
+                };
+                let list = bindings.get_or_insert_with(crate::commands::bindings);
+                if !list.iter().any(|(s, _)| s.modifier == Some(modifier)) {
+                    continue;
+                }
+                skip_text = true;
+                state.key_buffer.push(Some(modifier), ch, now);
+                if let Some(target) = keymap::on_key(list, &state.key_buffer, immediate).cloned() {
+                    state.key_buffer.clear();
+                    crate::commands::invoke_target(state, ctx, &target);
+                }
             }
-            if !ch.is_ascii_alphabetic() {
-                continue;
+            Event::Text(text) => {
+                if std::mem::take(&mut skip_text) {
+                    continue;
+                }
+                for ch in text.chars() {
+                    if typing_length && crate::detail_ui::typed_target(state).type_char(ch, two_lengths) {
+                        state.key_buffer.fresh = false;
+                        continue;
+                    }
+                    let list = bindings.get_or_insert_with(crate::commands::bindings);
+                    // A digit goes on a shortcut being typed only when a shortcut has one (none by default).
+                    let digit = ch.is_ascii_digit()
+                        && !state.key_buffer.is_empty()
+                        && state.key_buffer.modifier.is_none()
+                        && list.iter().any(|(s, _)| has_digit(s));
+                    if !ch.is_ascii_alphabetic() && !digit {
+                        continue;
+                    }
+                    state.key_buffer.push(None, ch, now);
+                    if let Some(target) = keymap::on_key(list, &state.key_buffer, immediate).cloned() {
+                        state.key_buffer.clear();
+                        crate::commands::invoke_target(state, ctx, &target);
+                    }
+                }
             }
-            state.key_buffer.push(ch.to_ascii_uppercase());
-            if state.key_buffer.len() > 2 {
-                state.key_buffer.remove(0);
-            }
-            // Two-letter shortcuts come from the command table, as the tooltips show them.
-            if let Some(command) = crate::commands::UiCommand::from_keys(&state.key_buffer) {
-                crate::commands::invoke(state, ctx, command);
-                state.key_buffer.clear();
-            }
+            _ => {}
         }
     }
+}
+
+/// Enter or Space right after keys that make a shortcut runs it, and the
+/// key goes no further (a tool waiting for Enter does not see it); keys
+/// left longer than the timeout preference are dropped.
+fn shortcut_confirm(ctx: &egui::Context, state: &mut AppState) {
+    if state.key_buffer.is_empty() || state.sketch.is_some() || state.component_env.is_some() {
+        return;
+    }
+    let timeout = state.prefs.shortcut_timeout;
+    if timeout > 0 {
+        if ctx.input(|i| i.time) - state.key_buffer.at > f64::from(timeout) {
+            state.key_buffer.clear();
+            return;
+        }
+        ctx.request_repaint_after(std::time::Duration::from_secs(u64::from(timeout)));
+    }
+    if !state.key_buffer.fresh || !ctx.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Space)) {
+        return;
+    }
+    let bindings = crate::commands::bindings();
+    let Some(target) = keymap::confirm(&bindings, &state.key_buffer).cloned() else { return };
+    ctx.input_mut(|i| {
+        let _ = i.consume_key(Modifiers::NONE, Key::Enter);
+        let _ = i.consume_key(Modifiers::NONE, Key::Space);
+    });
+    state.key_buffer.clear();
+    crate::commands::invoke_target(state, ctx, &target);
 }
 
 impl ConstructApp {
