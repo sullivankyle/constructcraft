@@ -1137,6 +1137,7 @@ fn template_form(ui: &mut Ui, state: &mut AppState, t: cc_core::ViewTemplate, ac
     let mut include = t.include;
     let mut set = cmd::TemplateSet { template: Ref::Id(id.0), ..Default::default() };
     let mut changed = false;
+    let mut edit_range = false;
     egui::Grid::new("template-props").num_columns(3).striped(true).spacing([10.0, 6.0]).show(ui, |ui| {
         header(ui, t!("vg-include"));
         header(ui, t!("vg-property"));
@@ -1222,6 +1223,13 @@ fn template_form(ui: &mut Ui, state: &mut AppState, t: cc_core::ViewTemplate, ac
         }
         ui.end_row();
 
+        changed |= crate::table::checkbox(ui, &mut include.view_range).changed();
+        ui.label(t!("prop-view-range"));
+        if ui.button(t!("vg-edit")).clicked() {
+            edit_range = true;
+        }
+        ui.end_row();
+
         changed |= crate::table::checkbox(ui, &mut include.discipline).changed();
         ui.label(t!("vg-discipline"));
         let label = |d: Option<cc_core::MepDiscipline>| d.map_or(t!("vg-discipline-none"), |d| tr(d.key()));
@@ -1270,6 +1278,9 @@ fn template_form(ui: &mut Ui, state: &mut AppState, t: cc_core::ViewTemplate, ac
     });
     if changed {
         set.include = serde_json::to_value(include).ok();
+    }
+    if edit_range {
+        crate::view_range_ui::open(state, Target::Template(id));
     }
     let any = set.scale.is_some()
         || set.detail.is_some()
@@ -1356,7 +1367,8 @@ fn template_row(ui: &mut Ui, state: &mut AppState, view: ViewId, current: Option
 }
 
 /// Whether the view's template controls `what` (`scale`, `detail`,
-/// `visual_style`, `cut_height`, `discipline`, `structural`), for read-only rows.
+/// `visual_style`, `cut_height`, `discipline`, `structural`, `underlay`,
+/// `view_range`), for read-only rows.
 pub fn controlled(state: &AppState, view: ViewId, what: &str) -> bool {
     let Some(t) = state.project().view(view).and_then(|v| v.template).and_then(|t| state.project().template(t)) else {
         return false;
@@ -1369,6 +1381,7 @@ pub fn controlled(state: &AppState, view: ViewId, what: &str) -> bool {
         "discipline" => t.include.discipline,
         "structural" => t.include.structural,
         "underlay" => t.include.underlay,
+        "view_range" => t.include.view_range,
         _ => false,
     }
 }

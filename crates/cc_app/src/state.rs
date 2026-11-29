@@ -94,6 +94,8 @@ pub struct Dialogs {
     pub filters: Option<crate::graphics_dialog::FilterEditor>,
     /// The view template manager.
     pub templates: Option<crate::graphics_dialog::TemplateManager>,
+    /// The View Range of a floor plan or a view template.
+    pub view_range: Option<crate::view_range_ui::ViewRangeDialog>,
     /// Phases, phase filters and phase graphics.
     pub phases: Option<crate::phases_dialog::PhasesDialog>,
     /// Design option sets and their options.

@@ -34,6 +34,8 @@ pub fn show(ctx: &Context, state: &mut AppState) {
     crate::systems_dialog::sizing(ctx, state);
     crate::lps_cabling_ui::show(ctx, state);
     crate::graphics_dialog::show(ctx, state);
+    // After the template manager, which opens it over itself.
+    crate::view_range_ui::show(ctx, state);
     crate::phases_dialog::show(ctx, state);
     crate::design_options_ui::show(ctx, state);
     crate::line_styles_dialog::show(ctx, state);
