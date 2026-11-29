@@ -989,6 +989,8 @@ projection-orthographic = 正交
 prop-projection = 投影
 action-toggle-projection = 切换投影
 cmd-desc-toggle-projection = 在透视投影和正交投影之间切换当前 3D 视图。视图中心物体的大小保持不变。
+action-line-weights = 显示线宽
+cmd-desc-line-weights = 开启：二维视图和图纸以打印线宽绘制每条线，放大时变粗、缩小时变细，与打印结果一致。关闭：无论缩放如何，所有线条都绘制为细线。这是个人偏好设置，不保存在项目中。
 why-projection-3d = 打开 3D 视图以切换其投影。
 
 # Components

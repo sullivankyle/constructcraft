@@ -989,6 +989,8 @@ projection-orthographic = Ortogonal
 prop-projection = Proyección
 action-toggle-projection = Cambiar proyección
 cmd-desc-toggle-projection = Cambia la vista 3D activa entre proyección en perspectiva y ortogonal. El tamaño de lo que está en el centro de la vista se mantiene.
+action-line-weights = Mostrar grosores de línea
+cmd-desc-line-weights = Activado: las vistas 2D y las hojas dibujan cada línea con su grosor de impresión, que aumenta al acercar y disminuye al alejar, como se imprime. Desactivado: todas las líneas finas, sea cual sea el zoom. Una preferencia suya, no se guarda en el proyecto.
 why-projection-3d = Abra una vista 3D para cambiar su proyección.
 
 # Componentes

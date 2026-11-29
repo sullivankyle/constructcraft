@@ -30,7 +30,9 @@ pub fn show(ui: &mut Ui, state: &mut AppState, sheet_id: ViewId) {
     painter.rect_filled(paper_rect, 0.0, Color32::WHITE);
     // Kept between frames on whole pixels: what is drawn over it follows.
     let paper_painter = painter.with_clip_rect(paper_rect.intersect(rect));
-    let xf = state.paint_cache.paint(&paper_painter, sheet_id, &sheet, &sheet.drawing, xf, &BTreeSet::new(), xf.scale);
+    // The sheet's drawing is in paper millimeters: its scale is points per millimeter.
+    let (none, weights) = (BTreeSet::new(), state.prefs.line_weights);
+    let xf = state.paint_cache.paint(&paper_painter, sheet_id, &sheet, &sheet.drawing, xf, &none, xf.scale, weights);
     let to = |p: DVec2| xf.to_screen(p);
 
     let placed = &sheet.viewports;

@@ -47,6 +47,8 @@ const TOOLTIPS_KEY: &str = "detailed_tooltips";
 const SELECT_3D_KEY: &str = "select_drag_3d";
 /// eframe storage key of the trackpad preference ("0" when two-finger scrolling zooms).
 const TRACKPAD_KEY: &str = "trackpad_pans";
+/// eframe storage key of the line weights preference ("1" when 2D views show printed weights).
+const LINE_WEIGHTS_KEY: &str = "line_weights";
 /// eframe storage key of the custom two-letter shortcuts (`CommandId=KEYS` per line).
 const SHORTCUTS_KEY: &str = "shortcut_keys";
 /// eframe storage key of the CAD blocks preference ("1" when blocks become detail components).
@@ -131,6 +133,10 @@ pub struct Preferences {
     /// Two fingers on a trackpad pan the views and a pinch zooms; otherwise
     /// any scroll zooms, as a mouse wheel does (see `gestures.rs`).
     pub trackpad_pans: bool,
+    /// 2D views and sheets draw lines at their printed weights, which follow
+    /// the zoom; otherwise every line has a fixed thin width (see
+    /// `paint::line_width`).
+    pub line_weights: bool,
     /// Import CAD brings a drawing's blocks in as detail components instead
     /// of exploding them into the imported drawing.
     pub cad_blocks: bool,
@@ -192,6 +198,7 @@ impl Default for Preferences {
             detailed_tooltips: true,
             select_drag_3d: false,
             trackpad_pans: true,
+            line_weights: false,
             cad_blocks: false,
             snaps: Default::default(),
             shortcut_keys: BTreeMap::new(),
@@ -300,6 +307,7 @@ impl Preferences {
             detailed_tooltips: on(TOOLTIPS_KEY, d.detailed_tooltips),
             select_drag_3d: on(SELECT_3D_KEY, d.select_drag_3d),
             trackpad_pans: on(TRACKPAD_KEY, d.trackpad_pans),
+            line_weights: on(LINE_WEIGHTS_KEY, d.line_weights),
             cad_blocks: on(CAD_BLOCKS_KEY, d.cad_blocks),
             snaps: get(SNAPS_KEY).map_or(d.snaps, |v| crate::snaps::SnapSettings::from_text(&v)),
             shortcut_keys: get(SHORTCUTS_KEY).map(|v| shortcut_lines(&v)).unwrap_or_default(),
@@ -344,6 +352,7 @@ impl Preferences {
         set(TOOLTIPS_KEY, flag(self.detailed_tooltips));
         set(SELECT_3D_KEY, flag(self.select_drag_3d));
         set(TRACKPAD_KEY, flag(self.trackpad_pans));
+        set(LINE_WEIGHTS_KEY, flag(self.line_weights));
         set(CAD_BLOCKS_KEY, flag(self.cad_blocks));
         set(SNAPS_KEY, self.snaps.to_text());
         let keys = self.shortcut_keys.iter().map(|(id, keys)| format!("{id}={keys}")).collect::<Vec<_>>();
@@ -1114,6 +1123,7 @@ mod tests {
             detailed_tooltips: false,
             select_drag_3d: true,
             trackpad_pans: false,
+            line_weights: true,
             cad_blocks: true,
             snaps: crate::snaps::SnapSettings { midpoint: false, elements: false, ..Default::default() },
             shortcut_keys: BTreeMap::from([("Move".to_string(), "MO".to_string()), ("Pin".to_string(), String::new())]),

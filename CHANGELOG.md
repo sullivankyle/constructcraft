@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- *Show Line Weights* (*View → Graphics*, TL) draws the lines of 2D views and sheets at their printed weights, the pen widths the PDF, SVG and PNG exports use at the view's scale, so they get wider as you zoom in and thinner as you zoom out, at least half a point. Off by default (every line one thin width, as before); a per-user preference, not saved in the project.
 - Russian unit symbols such as `мм`, `м²` and `м³` in the interface, drawings and exports. Length fields accept both Latin and Cyrillic unit suffixes.
 
 ### Changed

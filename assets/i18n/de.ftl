@@ -989,6 +989,8 @@ projection-orthographic = Orthogonal
 prop-projection = Projektion
 action-toggle-projection = Projektion wechseln
 cmd-desc-toggle-projection = Wechselt die aktive 3D-Ansicht zwischen perspektivischer und orthogonaler Projektion. Die Größe dessen, was in der Mitte der Ansicht liegt, bleibt gleich.
+action-line-weights = Linienstärken anzeigen
+cmd-desc-line-weights = Ein: 2D-Ansichten und Pläne zeichnen jede Linie in ihrer Druckstärke, die beim Hineinzoomen breiter und beim Herauszoomen schmaler wird, wie im Ausdruck. Aus: alle Linien dünn, unabhängig vom Zoom. Eine persönliche Einstellung, nicht im Projekt gespeichert.
 why-projection-3d = Öffnen Sie eine 3D-Ansicht, um ihre Projektion zu wechseln.
 
 # Komponenten
