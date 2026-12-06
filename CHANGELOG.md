@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Inserted images move with the Move tool. A picture or SVG placed with *Insert → Import Image* (or dropped on the window) is no longer pinned, so *Modify → Move*, *Copy*, *Rotate*, *Mirror* and dragging take it like any other element, in one undo step, keeping its size, rotation and view; before, it started pinned like an imported DWG and those tools left it alone with only a status-bar note. Tick *Pinned* in its properties to hold it in place. `image_import` takes `pinned` (default `false`), and `elements_move`, `elements_copy`, `elements_rotate` and `elements_mirror` change an imported picture unless it is pinned. Pictures inserted with earlier versions stay pinned until *Pinned* is unticked (or `elements_pin`); imported DWG and DXF drawings and site context drawings still start pinned.
 
+### Changed
+
+- Wide solid lines in 2D views (cut lines and heavy pen weights, 1.5 points and up) have round ends on screen, as the PDF and SVG exports already do, so two lines meeting at a corner join without a notch.
+
 ## [0.16.0] - 2026-12-02
 
 ### Added

@@ -174,6 +174,15 @@ const FRAME_VERTICES: usize = 6_000_000;
 const BACKGROUND_VERTICES: usize = 4_000_000;
 /// Vertices of one plain line segment (checked against egui's tessellator in a test).
 const LINE_VERTICES: usize = 8;
+/// Solid lines at least this wide (points) get round ends, like a pen and
+/// like the PDF and SVG exports: two lines meeting at a corner then join
+/// without a notch. Thinner lines show no notch, and skip the extra vertices.
+const ROUND_CAP_WIDTH: f32 = 1.5;
+/// Vertices of the two round ends of a line (checked against egui's tessellator in a test).
+const CAP_VERTICES: usize = 4 * CAP_SIDES;
+/// Sides of the polygon of a round end: at the widest line (8 points) it
+/// strays from a circle by under a fifth of a point.
+const CAP_SIDES: usize = 12;
 /// Lines shorter than this on screen (points) draw one per pixel: many
 /// tiny segments in one pixel look like one.
 const DOT_LENGTH: f32 = 1.0;
@@ -310,6 +319,23 @@ fn clip_segment(a: Pos2, b: Pos2, rect: egui::Rect) -> Option<(Pos2, Pos2, f32)>
     Some((a + d * t0, a + d * t1, d.length() * t0))
 }
 
+/// The round ends of a solid line from `a` to `b`: a dot as wide as the line
+/// at each end, a polygon of `CAP_SIDES` (egui draws small circles from its
+/// font texture, which the paint cache's own tessellator does not have).
+fn round_caps(a: Pos2, b: Pos2, stroke: Stroke) -> [Shape; 2] {
+    let r = stroke.width / 2.0;
+    let dot = |c: Pos2| {
+        let pts = (0..CAP_SIDES)
+            .map(|i| {
+                let t = i as f32 * std::f32::consts::TAU / CAP_SIDES as f32;
+                c + egui::vec2(t.cos(), t.sin()) * r
+            })
+            .collect();
+        Shape::convex_polygon(pts, stroke.color, Stroke::NONE)
+    };
+    [dot(a), dot(b)]
+}
+
 /// A dashed line inside `clip`, its dashes continuing the pattern from `a`,
 /// with its vertex count (none when the budget has no room for it).
 fn dashed(a: Pos2, b: Pos2, stroke: Stroke, on: &[f32], off: &[f32], clip: egui::Rect) -> Option<(Vec<Shape>, usize)> {
@@ -420,10 +446,14 @@ pub(crate) fn prim_shapes(
                 None => (Vec::new(), Vec::new()),
             };
             if on.is_empty() {
-                if !gate.take(LINE_VERTICES, background) {
+                let caps = stroke.width >= ROUND_CAP_WIDTH;
+                if !gate.take(LINE_VERTICES + if caps { CAP_VERTICES } else { 0 }, background) {
                     return Drawn::Nothing;
                 }
                 out.push(Shape::line_segment([pa, pb], stroke));
+                if caps {
+                    out.extend(round_caps(pa, pb, stroke));
+                }
             } else {
                 let Some((shapes, n)) = dashed(pa, pb, stroke, &on, &off, clip) else { return Drawn::Nothing };
                 if !gate.take(n, background) {
@@ -677,6 +707,52 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_round_cap_estimate_covers_what_egui_makes() {
+        for ppp in [1.0, 1.5, 2.0] {
+            let mut tess = egui::epaint::Tessellator::new(ppp, Default::default(), [1024, 1024], Vec::new());
+            for width in [ROUND_CAP_WIDTH, 2.0, 2.6, 4.0, 8.6] {
+                let mut mesh = egui::Mesh::default();
+                let stroke = Stroke::new(width, Color32::BLACK);
+                for shape in round_caps(Pos2::new(0.0, 0.0), Pos2::new(100.0, 37.0), stroke) {
+                    tess.tessellate_shape(shape, &mut mesh);
+                }
+                assert!(mesh.vertices.len() <= CAP_VERTICES, "{ppp} {width}: {}", mesh.vertices.len());
+            }
+        }
+    }
+
+    #[test]
+    fn wide_solid_lines_get_round_ends() {
+        let ctx = egui::Context::default();
+        let none = BTreeSet::new();
+        let clip = egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 800.0));
+        let xf = Xf { screen: Pos2::new(0.0, 800.0), origin: DVec2::ZERO, scale: 100.0 };
+        let opts = PaintOptions { highlight: &none, px_per_mm: 4.0, mono: None, only: None };
+        let shapes = |style: LineStyle| {
+            let mut d = Drawing2D::default();
+            d.line(DVec2::new(1.0, 1.0), DVec2::new(3.0, 1.0), style, None);
+            let mut budget = Budget::with_left(1000);
+            let mut out = Vec::new();
+            prim_shapes(&ctx, &d, &d.prims[0], &xf, &opts, clip, &mut Gate::Budget(&mut budget), &mut out);
+            out
+        };
+        // A cut line (2 points wide): the line and a dot at each end, centered on them.
+        match shapes(LineStyle::Cut).as_slice() {
+            [Shape::LineSegment { points: [a, b], stroke }, Shape::Path(ca), Shape::Path(cb)] => {
+                for (cap, end) in [(ca, a), (cb, b)] {
+                    assert!(cap.closed && cap.fill == stroke.color && cap.points.len() == CAP_SIDES);
+                    for p in &cap.points {
+                        assert!((p.distance(*end) - stroke.width / 2.0).abs() < 1e-3, "{p:?} {end:?}");
+                    }
+                }
+            }
+            other => panic!("{other:?}"),
+        }
+        // A thin line shows no notch and keeps square ends.
+        assert!(matches!(shapes(LineStyle::Thin).as_slice(), [Shape::LineSegment { .. }]));
     }
 
     #[test]
