@@ -186,6 +186,8 @@ pub enum UiCommand {
     FilledRegion,
     MaskingRegion,
     LineStyles,
+    /// The Tag tool: click elements in a floor plan to tag them.
+    Tag,
     /// Opens the Tag Types dialog: tag and view mark types.
     TagTypes,
     BrowserOrganization,
@@ -453,6 +455,7 @@ impl UiCommand {
             FilledRegion,
             MaskingRegion,
             LineStyles,
+            Tag,
             TagTypes,
             BrowserOrganization,
             DetailComponent,
@@ -679,6 +682,7 @@ impl UiCommand {
             MaskingRegion => Icon::MaskingRegion,
             LineStyles => Icon::LineStyles,
             TagTypes => Icon::TagTypes,
+            Tag => Icon::Tag,
             BrowserOrganization => Icon::BrowserOrganization,
             LevelMarkPlan => Icon::LevelMarkPlan,
             LevelMarkSection => Icon::LevelMarkSection,
@@ -922,6 +926,7 @@ impl UiCommand {
             MaskingRegion => t!("tool-masking-region"),
             LineStyles => t!("action-line-styles"),
             TagTypes => t!("action-tag-types"),
+            Tag => t!("tool-tag"),
             BrowserOrganization => t!("action-browser-organization"),
             LevelMarkPlan => t!("tool-level-mark-plan"),
             LevelMarkSection => t!("tool-level-mark-section"),
@@ -1178,6 +1183,7 @@ impl UiCommand {
             MaskingRegion => t!("cmd-desc-masking-region"),
             LineStyles => t!("cmd-desc-line-styles"),
             TagTypes => t!("cmd-desc-tag-types"),
+            Tag => t!("cmd-desc-tag"),
             BrowserOrganization => t!("cmd-desc-browser-organization"),
             LevelMarkPlan => t!("cmd-desc-level-mark-plan"),
             LevelMarkSection => t!("cmd-desc-level-mark-section"),
@@ -1374,6 +1380,7 @@ impl UiCommand {
             Cut => "Ctrl+X",
             ClipboardCopy => "Ctrl+C",
             MatchType => "MA",
+            Tag => "TG",
             CreateSimilar => "CS",
             Section => "CT",
             ZoomFit => "ZE",
@@ -1505,6 +1512,7 @@ impl UiCommand {
             MaskingRegion => "masking_region_create",
             LineStyles => "line_styles_list",
             TagTypes => "tag_type_create",
+            Tag => "tag_set",
             BrowserOrganization => "browser_schemes_list",
             LevelMarkPlan | LevelMarkSection => "level_mark_create",
             AddLeader => "text_add_leader",
@@ -1696,6 +1704,9 @@ impl UiCommand {
             Text if Tool::for_category(project, Category::Text).is_none() => Some(t!("msg-no-type")),
             LevelMarkPlan if !active_view_is(state, cc_core::View::is_plan) => Some(t!("msg-open-plan")),
             Callout if !active_view_is(state, |v| v.kind.croppable()) => Some(t!("why-callout-view")),
+            Tag if !active_view_is(state, |v| matches!(v.kind, cc_core::ViewKind::FloorPlan { .. })) => {
+                Some(t!("msg-open-plan"))
+            }
             InteriorElevation if !active_view_is(state, |v| matches!(v.kind, cc_core::ViewKind::FloorPlan { .. })) => {
                 Some(t!("msg-open-plan"))
             }
@@ -1908,6 +1919,7 @@ impl UiCommand {
             PlaceGroup => matches!(tool, Tool::PlaceGroup { .. }),
             EditGroup => crate::group_ui::editing(state).is_some(),
             MatchType => *tool == Tool::MatchType,
+            Tag => *tool == Tool::Tag,
             Demolish => *tool == Tool::Demolish,
             CurtainGrid => *tool == Tool::CurtainGrid,
             Section => *tool == Tool::Section,
@@ -2431,6 +2443,7 @@ pub fn run(state: &mut AppState, ctx: &egui::Context, command: UiCommand) {
         MaskingRegion => crate::region_ui::start(state, Category::MaskingRegion),
         LineStyles => crate::line_styles_dialog::open(state),
         TagTypes => crate::tag_type_ui::open_list(state),
+        Tag => state.set_tool(Tool::Tag),
         BrowserOrganization => crate::browser_org_dialog::open(state),
         LevelMarkPlan | LevelMarkSection => {
             // A project gets its level mark type with its first mark.

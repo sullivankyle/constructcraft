@@ -81,6 +81,7 @@ pub enum Icon {
     MaskingRegion,
     LineStyles,
     TagTypes,
+    Tag,
     BrowserOrganization,
     LevelMarkPlan,
     LevelMarkSection,
@@ -230,7 +231,7 @@ pub enum Icon {
 
 impl Icon {
     #[cfg(test)]
-    pub const ALL: [Icon; 213] = [
+    pub const ALL: [Icon; 214] = [
         Icon::New,
         Icon::Open,
         Icon::Save,
@@ -299,6 +300,7 @@ impl Icon {
         Icon::MaskingRegion,
         Icon::LineStyles,
         Icon::TagTypes,
+        Icon::Tag,
         Icon::BrowserOrganization,
         Icon::LevelMarkPlan,
         Icon::LevelMarkSection,
@@ -517,6 +519,7 @@ impl Icon {
             Icon::MaskingRegion => include_str!("../../../assets/icons/ui/masking-region.svg"),
             Icon::LineStyles => include_str!("../../../assets/icons/ui/line-styles.svg"),
             Icon::TagTypes => include_str!("../../../assets/icons/ui/tag-types.svg"),
+            Icon::Tag => include_str!("../../../assets/icons/ui/tag.svg"),
             Icon::BrowserOrganization => include_str!("../../../assets/icons/ui/browser-organization.svg"),
             Icon::LevelMarkPlan => include_str!("../../../assets/icons/ui/level-mark-plan.svg"),
             Icon::LevelMarkSection => include_str!("../../../assets/icons/ui/level-mark-section.svg"),

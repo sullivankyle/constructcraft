@@ -144,6 +144,8 @@ pub enum Tool {
     },
     /// Pick an element, then click others to give them its type.
     MatchType,
+    /// Click elements in a floor plan to tag them (see [`crate::tag_tool`]).
+    Tag,
     /// Place text notes (options in `AppState::text_options`).
     Text {
         type_id: ElementTypeId,
@@ -258,6 +260,7 @@ impl Tool {
             Tool::Paste => "action-paste",
             Tool::PlaceGroup { .. } => "action-place-group",
             Tool::MatchType => "tool-match-type",
+            Tool::Tag => "tool-tag",
             Tool::Demolish => "tool-demolish",
             Tool::CurtainGrid => "tool-curtain-grid",
             Tool::Paint { remove: false } => "tool-paint",
@@ -1740,6 +1743,10 @@ pub fn handle(
         (Tool::Select, _) => select(ui, resp, painter, state, is_plan, xf, drawing, Some(view.id)),
         // Matching types works in any 2D view.
         (Tool::MatchType, _) => crate::clipboard::match_type_tool(resp, painter, state, xf, drawing),
+        // Elements are tagged one by one in floor plans.
+        (Tool::Tag, Some(_)) if matches!(view.kind, ViewKind::FloorPlan { .. }) => {
+            crate::tag_tool::tool(resp, painter, state, view, xf, drawing)
+        }
         // Demolishing works in plans, elevations and sections.
         (Tool::Demolish, _) => crate::phases_dialog::demolish_tool(resp, painter, state, view, xf, drawing),
         // Curtain grids are edited in plans, elevations and sections.

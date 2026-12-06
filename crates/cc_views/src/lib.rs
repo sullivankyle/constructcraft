@@ -143,7 +143,8 @@ pub fn generate_temporary(
                 plan::section_marks(&mut d, project, view.scale, &view.graphics);
             }
             annotate::plan_annotations(&mut d, project, geom, *level, ceiling, structural, view, label);
-            if tags {
+            // Ceiling plans tag no structure; others tag all of it or what was tagged one by one.
+            if !ceiling {
                 let ctx = tag::TagCtx {
                     project,
                     geom,
@@ -153,7 +154,7 @@ pub fn generate_temporary(
                     label,
                 };
                 let cut_z = project.level_elevation(*level) + cut_height;
-                annotate::structure_tags_in(&mut d, &ctx, *level, cut_z);
+                annotate::structure_tags_in(&mut d, &ctx, *level, cut_z, tags);
             }
             d
         }

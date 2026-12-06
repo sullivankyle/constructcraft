@@ -328,3 +328,26 @@ fn older_files_move_their_tags_into_placements_and_bad_values_are_repaired() {
     assert!(v.tags.is_empty() && v.tag_types.is_empty(), "{:?} {:?}", v.tags, v.tag_types);
     assert_eq!(p.repair(), 0);
 }
+
+#[test]
+fn an_element_is_tagged_one_by_one_where_the_plan_does_not_tag_its_category() {
+    let (mut s, plan, [_, _, _, beam]) = house();
+    // A floor plan without structure tags leaves the beam untagged.
+    assert!(texts(&mut s, plan, beam).is_empty());
+    let out = run(&mut s, "tag_set", json!({"view": plan, "ids": [beam], "shown": true}));
+    assert_eq!(out["tags"][0]["shown"], json!(true));
+    let tagged = texts(&mut s, plan, beam);
+    assert_eq!(tagged.len(), 1);
+    assert!(tagged[0].1.starts_with("V1 "), "{}", tagged[0].1);
+    // Moved like any tag; reset puts it back to the plan's choice.
+    run(&mut s, "tag_set", json!({"view": plan, "ids": [beam], "delta": [0.5, 0.0]}));
+    assert!((texts(&mut s, plan, beam)[0].0.x - tagged[0].0.x - 0.5).abs() < 1e-9);
+    run(&mut s, "tag_set", json!({"view": plan, "ids": [beam], "reset": true}));
+    assert!(texts(&mut s, plan, beam).is_empty());
+    // A grid's bubbles are not tagged one by one.
+    let grid = id(&run(&mut s, "grid_create", json!({"start": [-2.0, 0.0], "end": [-2.0, 6.0]})));
+    assert_eq!(
+        fails(&mut s, "tag_set", json!({"view": plan, "ids": [grid], "shown": true})),
+        ErrorCode::InvalidArguments
+    );
+}

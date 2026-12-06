@@ -2472,7 +2472,7 @@ No parameters.
 
 ### `tag_set`
 
-*edit* — Adjust the tags of elements in a floor or ceiling plan, in one undo step: move them (`offset` from the default spot or `delta` from where they are, meters in plan), turn them (`rotation`, degrees counter-clockwise, instead of the style's orientation), tag them with another tag type of their target (`type`), hide them (`hidden`) or set when they get a leader to their element (`leader`: `auto`, when moved; `always`; `never`). `null` clears a field (`offset` back home); `reset` clears everything first. Each plan keeps its own adjustments. Grids take part too, in plans and in the elevations and sections that show them: `offset` and `delta` move a grid's end bubble (the top one in elevations and sections) and `start_offset` its start bubble (the bottom one), each with an elbow leader back to the line; `hidden` hides the bubbles (the line stays). Grids take no `rotation`, `type` or `leader`.
+*edit* — Adjust the tags of elements in a floor or ceiling plan, in one undo step: move them (`offset` from the default spot or `delta` from where they are, meters in plan), turn them (`rotation`, degrees counter-clockwise, instead of the style's orientation), tag them with another tag type of their target (`type`), hide them (`hidden`), tag them one by one where the plan does not tag their category (`shown`) or set when they get a leader to their element (`leader`: `auto`, when moved; `always`; `never`). `null` clears a field (`offset` back home); `reset` clears everything first. Each plan keeps its own adjustments. Grids take part too, in plans and in the elevations and sections that show them: `offset` and `delta` move a grid's end bubble (the top one in elevations and sections) and `start_offset` its start bubble (the bottom one), each with an elbow leader back to the line; `hidden` hides the bubbles (the line stays). Grids take no `rotation`, `type` or `leader`.
 
 | Parameter | Type | | Description |
 |---|---|---|---|
@@ -2484,6 +2484,7 @@ No parameters.
 | `offset` | [x, y] | optional | Place the tags `[dx, dy]` meters from their default spot (`null`: back there). |
 | `reset` | boolean | optional | Put the tags back as the plan draws them by default, before the other fields apply. |
 | `rotation` | number | optional | The tags' angle, degrees counter-clockwise (`null`: as their style orients them). |
+| `shown` | boolean | optional | Tag the elements in this plan even where it does not tag their category by itself (beams, columns and footings in a plan without structure tags); `false` leaves them to the plan. |
 | `start_offset` | [x, y] | optional | Grids only: place the start bubble `[dx, dy]` meters (in the view's drawing coordinates) from where it sits (`null`: back there). |
 | `type` | id or name | optional | Tag type id or name, of the elements' target (`null`: the plan's for the target). |
 
