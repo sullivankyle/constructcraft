@@ -10166,3 +10166,72 @@ fn the_properties_palette_renames_the_selected_group() {
     harness.run();
     assert_eq!(harness.state().project().groups[&g].name, "Bath");
 }
+
+#[test]
+fn a_double_click_on_a_placed_plan_edits_it_on_the_sheet() {
+    let mut state = sample_state();
+    let p = state.project();
+    let wall = p.elements.values().find(|e| matches!(e.kind, cc_core::ElementKind::Wall(_))).unwrap();
+    let (wall, level) = (wall.id, wall.level);
+    let plan = p
+        .views
+        .values()
+        .find(|v| matches!(v.kind, cc_core::ViewKind::FloorPlan { .. }) && v.level() == Some(level))
+        .unwrap()
+        .id;
+    // The sample's plan is placed on one of its sheets.
+    let sheet = crate::actions::sheet_of(state.project(), plan).expect("the plan is on a sheet");
+    state.active_view = Some(sheet);
+    let size = egui::vec2(1000.0, 800.0);
+    let mut harness = themed_harness(state, size, egui::Theme::Light, move |ui, state| {
+        // As the app does each frame: the view activated on the sheet is the active view.
+        state.active_view = crate::sheet::active_inner(state, Some(sheet));
+        crate::sheet::show(ui, state, sheet);
+    });
+    harness.ctx.options_mut(|o| o.input_options.max_double_click_delay = 60.0);
+    harness.run();
+    let click = |h: &mut Harness<'static, AppState>, pos: egui::Pos2| {
+        for pressed in [true, false] {
+            h.input_mut().events.push(egui::Event::PointerMoved(pos));
+            let button = egui::PointerButton::Primary;
+            h.input_mut().events.push(egui::Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers: Default::default(),
+            });
+            h.run();
+        }
+    };
+    // Where the sheet draws the plan, and the wall's middle in it.
+    let sheet_xf = |h: &mut Harness<'static, AppState>| {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        h.state_mut().view2d.get(&sheet).unwrap().xf(rect)
+    };
+    let placed = harness.state_mut().sheet(sheet).unwrap().viewports.iter().find(|p| p.view == plan).unwrap().clone();
+    let center = sheet_xf(&mut harness).to_screen(placed.center);
+    click(&mut harness, center);
+    click(&mut harness, center);
+    assert_eq!(harness.state().active_viewport, Some((sheet, plan)));
+    assert_eq!(harness.state().active_view, Some(plan), "the plan is the active view");
+    assert_eq!(harness.state().tool, crate::tools::Tool::Select);
+
+    // A click on the wall, drawn where the sheet places the plan, selects it.
+    let bounds = harness.state_mut().session.printed_drawing(plan).and_then(|d| d.bounds());
+    let scale = harness.state().project().view(plan).unwrap().scale;
+    let xf = crate::sheet::viewport_xf(sheet_xf(&mut harness), placed.center, bounds, scale);
+    let mid = match &harness.state().project().element(wall).unwrap().kind {
+        cc_core::ElementKind::Wall(w) => (w.start + w.end) * 0.5,
+        other => panic!("not a wall: {other:?}"),
+    };
+    // Twice the double-click delay apart, so the click is a single one.
+    harness.ctx.options_mut(|o| o.input_options.max_double_click_delay = 0.0);
+    click(&mut harness, xf.to_screen(mid));
+    assert!(harness.state().selection.contains(&wall), "{:?}", harness.state().selection);
+
+    // Deactivate View gives the sheet back.
+    harness.get_by_label(&t!("action-deactivate-view")).click();
+    harness.run();
+    assert_eq!(harness.state().active_viewport, None);
+    assert!(harness.state().selection.is_empty());
+}

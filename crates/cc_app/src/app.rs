@@ -773,6 +773,8 @@ pub(crate) fn sync_tabs(dock: &mut DockState<ViewId>, state: &mut AppState) {
         state.tab_bar.reveal = Some(id);
     }
     state.active_view = active_tab(dock);
+    // A view activated on its sheet stands for the sheet while the sheet's tab is active.
+    state.active_view = crate::sheet::active_inner(state, state.active_view);
     state.open_tabs = dock.iter_all_tabs().count();
 }
 
