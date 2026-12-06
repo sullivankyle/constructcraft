@@ -2983,6 +2983,8 @@ prop-dim-line-extension = Prolongement de la ligne de cote
 prop-dim-text-offset = Décalage du texte
 prop-dim-prefix = Préfixe
 prop-dim-suffix = Suffixe
+prop-dim-text-above = Texte au-dessus
+prop-dim-text-below = Texte en dessous
 prop-dim-opaque-text = Fond du texte opaque
 
 # Detail components

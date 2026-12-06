@@ -2983,6 +2983,8 @@ prop-dim-line-extension = 尺寸线延伸
 prop-dim-text-offset = 文字偏移
 prop-dim-prefix = 前缀
 prop-dim-suffix = 后缀
+prop-dim-text-above = 上方文字
+prop-dim-text-below = 下方文字
 prop-dim-opaque-text = 文字背景不透明
 
 # Detail components

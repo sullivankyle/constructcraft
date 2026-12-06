@@ -116,9 +116,10 @@ pub use dim_refs::{DimRef, Projection, RefAnchor, RefHeight, RefTarget};
 pub use document::{Document, EditCtx, ElementChanges, HistoryMark, Transaction};
 pub use element::{
     AnchorHook, Anchorage, BarEnd, BarFace, BaseSupport, Beam, BeamLateral, BeamVertical, Ceiling, Column, Component,
-    Dimension, DimensionKind, Element, ElementKind, FaceBars, Floor, Foundation, FoundationShape, Grid, Hosted, Leader,
-    LeaderSymbol, LocationLine, Railing, Ramp, Rebar, RebarLayout, Roof, RoofShape, Room, ShapedRebar, SpacingZone,
-    Splice, Stagger, Stair, StirrupHooks, TextNote, Wall, WallSide, WallTop, pile_bars, slab_bars, wall_bars,
+    Dimension, DimensionKind, DimensionText, Element, ElementKind, FaceBars, Floor, Foundation, FoundationShape, Grid,
+    Hosted, Leader, LeaderSymbol, LocationLine, MAX_DIMENSION_TEXT, Railing, Ramp, Rebar, RebarLayout, Roof, RoofShape,
+    Room, ShapedRebar, SpacingZone, Splice, Stagger, Stair, StirrupHooks, TextNote, Wall, WallSide, WallTop, pile_bars,
+    slab_bars, wall_bars,
 };
 pub use fill_pattern::{FillPattern, FillPatternKind, PatternLine};
 pub use graphics::{

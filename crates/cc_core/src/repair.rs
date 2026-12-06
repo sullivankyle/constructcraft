@@ -562,6 +562,7 @@ impl Project {
         let plans: std::collections::BTreeSet<_> = self.views.values().filter(|v| v.is_plan()).map(|v| v.id).collect();
         for e in self.elements.values_mut() {
             let ElementKind::Dimension(d) = &mut e.kind else { continue };
+            repairs += d.text.repair();
             for r in d.all_refs_mut() {
                 if r.is_some_and(|r| !exists(r.target) || !r.is_finite()) {
                     *r = None;

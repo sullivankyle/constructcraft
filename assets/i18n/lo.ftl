@@ -2985,6 +2985,8 @@ prop-dim-line-extension = ສ່ວນຍື່ນເສັ້ນຂະໜາດ
 prop-dim-text-offset = ໄລຍະຫ່າງຂໍ້ຄວາມ
 prop-dim-prefix = ຄຳນຳໜ້າ
 prop-dim-suffix = ຄຳຕໍ່ທ້າຍ
+prop-dim-text-above = ຂໍ້ຄວາມດ້ານເທິງ
+prop-dim-text-below = ຂໍ້ຄວາມດ້ານລຸ່ມ
 prop-dim-opaque-text = ພື້ນຫຼັງຂໍ້ຄວາມທຶບ
 
 # Detail components

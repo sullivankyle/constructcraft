@@ -128,6 +128,11 @@ fn patched(
         cc_core::ElementKind::BarTag(t) => super::bar_marks::check_tag(p, t)?,
         // A reference mark's ends, view and target.
         cc_core::ElementKind::SectionReference(r) => super::section_ref::check(p, r)?,
+        cc_core::ElementKind::Dimension(d) => {
+            if let Some(message) = d.text.check() {
+                return Err(EngineError::invalid(message));
+            }
+        }
         cc_core::ElementKind::Wall(w) => {
             super::create::check_bulge(w.bulge)?;
             super::create::check_arc(p, type_id.unwrap_or(element.type_id), w)?;

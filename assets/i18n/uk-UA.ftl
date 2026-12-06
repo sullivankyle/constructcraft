@@ -2984,6 +2984,8 @@ prop-dim-line-extension = Подовження розмірної лінії
 prop-dim-text-offset = Відступ тексту
 prop-dim-prefix = Префікс
 prop-dim-suffix = Суфікс
+prop-dim-text-above = Текст зверху
+prop-dim-text-below = Текст знизу
 prop-dim-opaque-text = Непрозоре тло тексту
 
 # Detail components

@@ -1030,6 +1030,78 @@ pub struct Dimension {
     /// Only a dimension that [`Dimension::can_lock`] in a plan is locked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locked: Option<f64>,
+    /// Text of this dimension's own around its value.
+    #[serde(default, skip_serializing_if = "DimensionText::is_empty")]
+    pub text: DimensionText,
+}
+
+/// Longest text of a dimension's own (each of prefix, suffix, above, below), characters.
+pub const MAX_DIMENSION_TEXT: usize = 64;
+
+/// Text a dimension adds to its value, over its type's prefix and suffix:
+/// `prefix` and `suffix` on the value's line (outside the type's), `above`
+/// a line over the value and `below` a line on the other side of the
+/// dimension line. Each one line of at most [`MAX_DIMENSION_TEXT`] characters.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DimensionText {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub prefix: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub suffix: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub above: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub below: String,
+}
+
+impl DimensionText {
+    pub fn is_empty(&self) -> bool {
+        self.prefix.is_empty() && self.suffix.is_empty() && self.above.is_empty() && self.below.is_empty()
+    }
+
+    fn fields(&self) -> [(&'static str, &String); 4] {
+        [("prefix", &self.prefix), ("suffix", &self.suffix), ("above", &self.above), ("below", &self.below)]
+    }
+
+    /// `value` with the prefix and suffix, each set apart by a space.
+    pub fn label(&self, value: &str) -> String {
+        let mut s = String::new();
+        if !self.prefix.is_empty() {
+            s.push_str(&self.prefix);
+            s.push(' ');
+        }
+        s.push_str(value);
+        if !self.suffix.is_empty() {
+            s.push(' ');
+            s.push_str(&self.suffix);
+        }
+        s
+    }
+
+    /// Why the text cannot be kept (`None`: it can), as a message.
+    pub fn check(&self) -> Option<String> {
+        self.fields().into_iter().find_map(|(name, t)| {
+            (t.chars().count() > MAX_DIMENSION_TEXT || t.chars().any(char::is_control))
+                .then(|| format!("text.{name} must be one line of at most {MAX_DIMENSION_TEXT} characters"))
+        })
+    }
+
+    /// Make each text one trimmed line of at most [`MAX_DIMENSION_TEXT`]
+    /// characters; returns how many changed.
+    pub fn repair(&mut self) -> usize {
+        let mut n = 0;
+        for t in [&mut self.prefix, &mut self.suffix, &mut self.above, &mut self.below] {
+            let clean: String =
+                t.chars().map(|c| if c.is_control() { ' ' } else { c }).take(MAX_DIMENSION_TEXT).collect();
+            let clean = clean.trim().to_string();
+            if clean != *t {
+                *t = clean;
+                n += 1;
+            }
+        }
+        n
+    }
 }
 
 /// How a dimension measures.
