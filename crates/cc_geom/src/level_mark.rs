@@ -126,7 +126,7 @@ mod tests {
         let set = LevelMark { raw: Some(2.9), ..mark };
         assert_eq!(levels(&p, &view, &set).unwrap().raw, Some(2.9));
         // No levels in legends.
-        let legend = View::new(ViewId(1), "L", 50, ViewKind::Legend { types: Vec::new() });
+        let legend = View::new(ViewId(1), "L", 50, ViewKind::Legend { types: Vec::new(), keynotes: false });
         assert!(levels(&p, &legend, &LevelMark::new(legend.id, DVec2::ZERO)).is_none());
     }
 

@@ -259,6 +259,10 @@ pub enum UiCommand {
     RoomInteriorElevations,
     Elevations,
     Legend,
+    /// A legend of the keynotes the model uses.
+    KeynoteLegend,
+    /// Load the project's keynote table from a keynote file.
+    LoadKeynotes,
     DraftingView,
     Schedule,
     Sheet,
@@ -509,6 +513,8 @@ impl UiCommand {
             RoomInteriorElevations,
             Elevations,
             Legend,
+            KeynoteLegend,
+            LoadKeynotes,
             DraftingView,
             Schedule,
             Sheet,
@@ -727,7 +733,7 @@ impl UiCommand {
             Callout => Icon::Callout,
             InteriorElevation | RoomInteriorElevations => Icon::Elevation,
             Elevations => Icon::Elevation,
-            Legend => Icon::Legend,
+            Legend | KeynoteLegend | LoadKeynotes => Icon::Legend,
             DraftingView => Icon::DraftingView,
             Schedule => Icon::Schedule,
             ZoomFit => Icon::ZoomFit,
@@ -774,6 +780,7 @@ impl UiCommand {
             | CeilingPlan
             | New3D
             | Legend
+            | KeynoteLegend
             | DraftingView
             | Schedule
             | StructuralSchedules
@@ -787,7 +794,7 @@ impl UiCommand {
             | NewTitleBlock
             | PlaceGroup
             | CreateDetailComponent => Some(Badge::New),
-            ImportIfc | ImportCad | ImportImage | ImportSkp | ImportObj | ImportGltf | LoadComponent => {
+            ImportIfc | ImportCad | ImportImage | ImportSkp | ImportObj | ImportGltf | LoadComponent | LoadKeynotes => {
                 Some(Badge::Import)
             }
             #[cfg(feature = "rvt")]
@@ -978,6 +985,8 @@ impl UiCommand {
             RoomInteriorElevations => t!("cmd-room-interior-elevations"),
             Elevations => t!("view-elevations"),
             Legend => t!("view-new-legend"),
+            KeynoteLegend => t!("view-new-keynote-legend"),
+            LoadKeynotes => t!("action-load-keynotes"),
             DraftingView => t!("view-new-drafting"),
             Schedule => t!("view-new-schedule"),
             Sheet => t!("view-new-sheet"),
@@ -1234,6 +1243,8 @@ impl UiCommand {
             RoomInteriorElevations => t!("cmd-desc-room-interior-elevations"),
             Elevations => t!("cmd-desc-elevations"),
             Legend => t!("cmd-desc-legend"),
+            KeynoteLegend => t!("cmd-desc-keynote-legend"),
+            LoadKeynotes => t!("cmd-desc-load-keynotes"),
             DraftingView => t!("cmd-desc-drafting"),
             Schedule => t!("cmd-desc-schedule"),
             Sheet => t!("cmd-desc-sheet"),
@@ -1543,7 +1554,10 @@ impl UiCommand {
             Paste => "elements_paste",
             ClipboardCopy => "elements_export",
             MatchType => "elements_set_type",
-            FloorPlan | CeilingPlan | New3D | Section | Legend | DraftingView | Schedule | Sheet => "view_create",
+            FloorPlan | CeilingPlan | New3D | Section | Legend | KeynoteLegend | DraftingView | Schedule | Sheet => {
+                "view_create"
+            }
+            LoadKeynotes => "keynotes_load",
             Callout => "callout_create",
             InteriorElevation | RoomInteriorElevations => "interior_elevations_create",
             ProjectInfo => "project_info_set",
@@ -2527,6 +2541,10 @@ pub fn run(state: &mut AppState, ctx: &egui::Context, command: UiCommand) {
         Legend => {
             actions::new_legend(state);
         }
+        KeynoteLegend => {
+            actions::new_keynote_legend(state);
+        }
+        LoadKeynotes => actions::load_keynotes(state),
         DraftingView => {
             actions::new_drafting_view(state);
         }

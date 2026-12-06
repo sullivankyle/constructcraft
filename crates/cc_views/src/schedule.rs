@@ -412,6 +412,10 @@ fn value_cached(project: &Project, geom: &ModelGeometry, e: &Element, field: Sch
         F::Model => info.map_or(Value::Missing, |i| text(&i.model)),
         F::FireRating => info.map_or(Value::Missing, |i| text(&i.fire_rating)),
         F::Cost => info.and_then(|i| i.cost).map_or(Value::Missing, Value::Money),
+        F::Keynote => info.map_or(Value::Missing, |i| text(&i.keynote)),
+        F::KeynoteText => info
+            .and_then(|i| cc_core::keynote::find(&project.keynotes, &i.keynote))
+            .map_or(Value::Missing, |k| text(&k.text)),
         F::Length => match &e.kind {
             ElementKind::Wall(w) => Value::Length(project.wall_length(e, w)),
             ElementKind::Beam(b) => Value::Length(b.true_length()),

@@ -32,6 +32,7 @@ pub mod graphics;
 pub mod grid_frame;
 pub mod interior;
 pub mod io;
+pub mod keynotes;
 pub mod level_heads;
 pub mod level_mark;
 pub mod levels;

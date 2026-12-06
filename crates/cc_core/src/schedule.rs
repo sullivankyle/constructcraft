@@ -19,6 +19,10 @@ pub enum ScheduleField {
     Model,
     FireRating,
     Cost,
+    /// The type's keynote key (see [`crate::keynote`]).
+    Keynote,
+    /// The text of the type's keynote, from the project's keynote table.
+    KeynoteText,
     Length,
     Height,
     Width,
@@ -143,6 +147,8 @@ impl ScheduleField {
             ScheduleField::Model => "info-model",
             ScheduleField::FireRating => "info-fire-rating",
             ScheduleField::Cost => "info-cost",
+            ScheduleField::Keynote => "info-keynote",
+            ScheduleField::KeynoteText => "col-keynote-text",
             ScheduleField::Length => "col-length",
             ScheduleField::Height => "col-height",
             ScheduleField::Width => "col-width",
@@ -226,7 +232,16 @@ impl ScheduleField {
     pub fn available(category: Category) -> Vec<ScheduleField> {
         use ScheduleField as F;
         let common = [F::Mark, F::Type, F::Level, F::Comments, F::Count];
-        let type_info = [F::TypeMark, F::Description, F::Manufacturer, F::Model, F::FireRating, F::Cost];
+        let type_info = [
+            F::TypeMark,
+            F::Description,
+            F::Manufacturer,
+            F::Model,
+            F::FireRating,
+            F::Cost,
+            F::Keynote,
+            F::KeynoteText,
+        ];
         let phases = [F::PhaseCreated, F::PhaseDemolished];
         let specific: &[F] = match category {
             Category::Wall => &[

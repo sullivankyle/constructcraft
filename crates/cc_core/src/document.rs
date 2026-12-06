@@ -33,6 +33,7 @@ struct Settings {
     bar_marking: crate::bar_marks::BarMarking,
     sun_presets: Vec<crate::sun::SunPreset>,
     plugin_data: crate::plugin_data::PluginData,
+    keynotes: Vec<crate::keynote::Keynote>,
 }
 
 impl Settings {
@@ -61,6 +62,7 @@ impl Settings {
             bar_marking: p.bar_marking.clone(),
             sun_presets: p.sun_presets.clone(),
             plugin_data: p.plugin_data.clone(),
+            keynotes: p.keynotes.clone(),
         }
     }
 
@@ -88,6 +90,7 @@ impl Settings {
         p.bar_marking = self.bar_marking;
         p.sun_presets = self.sun_presets;
         p.plugin_data = self.plugin_data;
+        p.keynotes = self.keynotes;
     }
 }
 
@@ -762,6 +765,12 @@ impl<'a> EditCtx<'a> {
     pub fn sun_presets_mut(&mut self) -> &mut Vec<crate::sun::SunPreset> {
         self.touch_settings();
         &mut self.project.sun_presets
+    }
+
+    /// The project's keynote table (see [`crate::keynote`]).
+    pub fn keynotes_mut(&mut self) -> &mut Vec<crate::keynote::Keynote> {
+        self.touch_settings();
+        &mut self.project.keynotes
     }
 
     /// The data plugins keep on the project (see [`crate::plugin_data`]).

@@ -26,7 +26,7 @@ pub(crate) fn view_out(s: &Session, id: ViewId) -> Value {
 /// `electrical_plan`, `communications_plan` and `lightning_plan` (with
 /// `level`: the pipes, the conduits and devices, the structured cabling, or
 /// the lightning protection, over the architecture, tagged), `three_d`, `analytical` (a 3D
-/// view of the analytical model), `rebar` (a 3D view of the reinforcement), `legend` (all types),
+/// view of the analytical model), `rebar` (a 3D view of the reinforcement), `legend` (all types), `keynote_legend` (the keynotes the model uses),
 /// `drafting` (a 2D view independent of the model, showing only the text,
 /// dimensions and imported drawings placed in it; 1:10 by default), `schedule` (with `category`), `panel_diagram` (with `panel`: the
 /// single-line diagram and load schedule of a distribution board; default
@@ -38,7 +38,7 @@ pub(crate) fn view_out(s: &Session, id: ViewId) -> Value {
 #[serde(deny_unknown_fields)]
 pub struct ViewCreate {
     /// `floor_plan`, `ceiling_plan`, `structural_plan`, `plumbing_plan`, `electrical_plan`,
-    /// `communications_plan`, `lightning_plan`, `section`, `elevation`, `three_d`, `analytical`, `rebar`, `legend`, `drafting`, `schedule`, `panel_diagram` or `sheet`.
+    /// `communications_plan`, `lightning_plan`, `section`, `elevation`, `three_d`, `analytical`, `rebar`, `legend`, `keynote_legend`, `drafting`, `schedule`, `panel_diagram` or `sheet`.
     pub kind: String,
     /// View name (default: by kind).
     #[serde(default)]
@@ -226,7 +226,16 @@ impl Command for ViewCreate {
             "legend" => {
                 let types = p.types.keys().copied().collect();
                 let n = count(p, ViewCategory::Legend) + 1;
-                (t!("default-legend-name", "n" => n), 50, ViewKind::Legend { types }, t!("tx-new-view"))
+                (
+                    t!("default-legend-name", "n" => n),
+                    50,
+                    ViewKind::Legend { types, keynotes: false },
+                    t!("tx-new-view"),
+                )
+            }
+            "keynote_legend" => {
+                let kind = ViewKind::Legend { types: Vec::new(), keynotes: true };
+                (t!("default-keynote-legend-name"), 50, kind, t!("tx-new-view"))
             }
             "drafting" => {
                 let n = count(p, ViewCategory::Drafting) + 1;

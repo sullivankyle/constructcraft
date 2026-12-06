@@ -53,7 +53,7 @@ pub use drawing::{
     MAX_HITS, MarkHandle, Pen, Prim, ResolvedPen, SectionHandle, TagHandle, halftone,
 };
 pub use drawing_index::DrawingIndex;
-pub use legend::legend;
+pub use legend::{keynote_table, legend};
 pub use plan::{is_structural, plan, plan_of, section_pieces};
 pub use projected::{Frame, Look, axonometric, elevation, section, view_frame};
 pub use schedule::{Cell, Row, Table, field_value, schedule, schedule_where, to_csv, totaled_by_default};
@@ -203,7 +203,8 @@ pub fn generate_temporary(
             over_faint_model(axonometric(project, geom, camera, look), projected::rebar(geom, camera, view.scale))
         }
         ViewKind::ThreeD { camera, .. } => axonometric(project, geom, camera, look),
-        ViewKind::Legend { types } => legend(project, types, view.scale),
+        ViewKind::Legend { keynotes: true, .. } => legend::keynote_legend(project, &view.name, view.scale, label),
+        ViewKind::Legend { types, .. } => legend(project, types, view.scale),
         // No model geometry: only what the view owns, added below.
         ViewKind::Drafting { .. } => Drawing2D::default(),
         ViewKind::Diagram { panel } => diagram::panel_diagram(project, geom, *panel, view.scale, label),
