@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - View ranges for floor plans. Besides its cut plane, a plan can have a *Top*, a *Bottom* and a *View depth*, each a level (this one, the next one above or below, a given one, or unlimited) plus an offset, so one range suits every level. A plan with a range also draws the columns, beams, walls and floors of other levels that reach into it: cut where they cross the cut plane, in projection down to the bottom, dashed down to the view depth (a column from the ground floor to the roof is cut in every plan it passes through; the beams of the level above show dashed). `view_range_set` sets it on one plan, several or `all` at once; `view_get` shows `range` and `range_elevations`; `view_set` and `template_set` take it, and view templates carry it to their plans (`include.view_range`). In the app: *View Range* in a floor plan's properties and in the template manager opens a dialog. New floor plans (of new projects and levels, and from `view_create`) start with a range: the bottom and the view depth at their level, the top at the level above, or on the cut plane when the level above is lower than it. Plans of older files have none and draw as before.
 - A dimension's own text: *Prefix*, *Suffix*, *Text above* and *Text below* in its properties add notes such as `EQ`, `VIF`, `CLEAR` or `TYP.` to one dimension, over its type's prefix and suffix; the line above sits over the value and the line below on the other side of the dimension line. `element_set` takes them as `text`. Files are now format 42.
 
+### Changed
+
+- Wide solid lines in 2D views (cut lines and heavy pen weights, 1.5 points and up) have round ends on screen, as the PDF and SVG exports already do, so two lines meeting at a corner join without a notch.
+
 ## [0.16.0] - 2026-12-02
 
 ### Added
