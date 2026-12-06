@@ -4461,6 +4461,26 @@ fn resize_cursor(dir: egui::Vec2) -> egui::CursorIcon {
 }
 
 /// The outline of a tag's box around `center`, turned `rotation` radians.
+/// The tags a drag of `tag` moves: those of every selected element when its
+/// element is selected, else `tag` alone.
+fn tag_group(
+    selection: &std::collections::BTreeSet<ElementId>,
+    drawing: &Drawing2D,
+    tag: &cc_views::TagHandle,
+) -> Vec<cc_views::TagHandle> {
+    if !selection.contains(&tag.element) {
+        return vec![*tag];
+    }
+    let mut group = vec![*tag];
+    let mut seen = std::collections::BTreeSet::from([tag.element]);
+    for t in drawing.tags.iter().filter(|t| selection.contains(&t.element)) {
+        if seen.insert(t.element) {
+            group.push(*t);
+        }
+    }
+    group
+}
+
 fn tag_outline(painter: &Painter, xf: &Xf, tag: &cc_views::TagHandle, center: DVec2, rotation: f64) {
     let turned = cc_views::TagHandle { rotation, ..*tag };
     let pts: Vec<Pos2> = turned.corners_at(center).iter().map(|p| xf.to_screen(*p)).collect();
@@ -4519,8 +4539,12 @@ fn annotation_handles(
     let stopped = resp.drag_stopped();
     match state.interaction.drag.clone() {
         Some(Drag::Tag { tag, start }) => {
+            // The tag of an element selected with others takes theirs along.
+            let group = tag_group(&state.selection, drawing, &tag);
             if let Some(raw) = raw {
-                tag_outline(painter, xf, &tag, tag.center + (raw - start), tag.rotation);
+                for t in &group {
+                    tag_outline(painter, xf, t, t.center + (raw - start), t.rotation);
+                }
             }
             if stopped {
                 state.interaction.drag = None;
@@ -4528,7 +4552,8 @@ fn annotation_handles(
                     && p.distance(start) > 1e-6
                 {
                     let delta = Some((p - start).to_array());
-                    crate::actions::run_command(state, TagSet { delta, ..tag_set(tag.element) });
+                    let ids = group.iter().map(|t| t.element.0).collect();
+                    crate::actions::run_command(state, TagSet { delta, ids, ..tag_set(tag.element) });
                 }
             }
             return true;
