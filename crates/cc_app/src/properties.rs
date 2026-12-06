@@ -139,6 +139,29 @@ fn dimension_lock_row(ui: &mut Ui, state: &mut AppState, id: ElementId, d: &cc_c
     }
 }
 
+/// A dimension's own text: prefix and suffix around its value, a line
+/// above it and a line below the dimension line (`DimensionText`).
+fn dimension_text_rows(ui: &mut Ui, state: &mut AppState, id: ElementId, d: &cc_core::Dimension) {
+    type Field = fn(&mut cc_core::DimensionText) -> &mut String;
+    let fields: [(String, &str, Field); 4] = [
+        (t!("prop-dim-prefix"), "dim-text-prefix", |t| &mut t.prefix),
+        (t!("prop-dim-suffix"), "dim-text-suffix", |t| &mut t.suffix),
+        (t!("prop-dim-text-above"), "dim-text-above", |t| &mut t.above),
+        (t!("prop-dim-text-below"), "dim-text-below", |t| &mut t.below),
+    ];
+    for (label, field, get) in fields {
+        let (r, text) = text_row(ui, &label, get(&mut d.text.clone()).clone());
+        if r.changed() {
+            modify(state, id, field, |e| {
+                if let ElementKind::Dimension(d) = &mut e.kind {
+                    *get(&mut d.text) = text;
+                }
+            });
+        }
+        finish(state, &r);
+    }
+}
+
 fn text_row(ui: &mut Ui, label: &str, value: String) -> (Response, String) {
     let mut text = value;
     let r = row(ui, label, |ui| {
@@ -1165,6 +1188,7 @@ fn element_props(ui: &mut Ui, state: &mut AppState, id: ElementId) {
                     }
                 });
                 dimension_lock_row(ui, state, id, d);
+                dimension_text_rows(ui, state, id, d);
             });
         }
         ElementKind::Floor(f) => {

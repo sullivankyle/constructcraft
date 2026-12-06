@@ -386,11 +386,28 @@ pub fn draw_dimension(
         d.line_pen(*a, *b, *line, pen, id);
     }
     draw_marks(d, layout, style, scale, id);
-    if style.opaque_text {
-        d.fill(text_box(layout, text_size, scale), OPAQUE, id);
+    // The dimension's own lines of text: one over the value, one on the
+    // other side of the dimension line, as far from it as the value is.
+    let up = DVec2::from_angle(layout.text_angle).perp();
+    let (height, offset) = (text_size * mm(scale), style.text_offset * mm(scale));
+    let lines = [
+        (layout.text_pos, &layout.text),
+        (layout.text_pos + up * height * LINE_SPACING, &layout.above),
+        (layout.text_pos - up * (2.0 * offset + height), &layout.below),
+    ];
+    for (pos, text) in lines {
+        if text.is_empty() {
+            continue;
+        }
+        if style.opaque_text {
+            d.fill(text_box(pos, text, layout.text_angle, text_size, scale), OPAQUE, id);
+        }
+        d.tag_text(pos, text.clone(), text_size, Anchor::CenterBottom, layout.text_angle, id);
     }
-    d.tag_text(layout.text_pos, layout.text.clone(), text_size, Anchor::CenterBottom, layout.text_angle, id);
 }
+
+/// Distance between the baselines of a dimension's lines of text, in text heights.
+const LINE_SPACING: f64 = 1.4;
 
 /// White behind an opaque dimension text.
 const OPAQUE: [u8; 4] = [255, 255, 255, 255];
@@ -421,12 +438,11 @@ pub fn draw_marks(
     }
 }
 
-/// The box an opaque text hides, a little larger than the text.
-fn text_box(layout: &DimensionLayout, size: f64, scale: u32) -> Vec<DVec2> {
+/// The box an opaque text at `c` (bottom center) hides, a little larger than the text.
+fn text_box(c: DVec2, text: &str, angle: f64, size: f64, scale: u32) -> Vec<DVec2> {
     let mm = mm(scale);
-    let (half, height, pad) = (layout.text.chars().count() as f64 * 0.6 * size * mm / 2.0, size * mm, 0.4 * mm);
-    let (along, up) = (DVec2::from_angle(layout.text_angle), DVec2::from_angle(layout.text_angle).perp());
-    let c = layout.text_pos;
+    let (half, height, pad) = (text.chars().count() as f64 * 0.6 * size * mm / 2.0, size * mm, 0.4 * mm);
+    let (along, up) = (DVec2::from_angle(angle), DVec2::from_angle(angle).perp());
     let (w, lo, hi) = (along * (half + pad), up * -pad, up * (height + pad));
     vec![c - w + lo, c + w + lo, c + w + hi, c - w + hi]
 }
@@ -438,8 +454,11 @@ pub struct DimensionLayout {
     /// Where the dimension line ends at a mark, and the direction (a unit
     /// vector) it arrives there in.
     pub marks: Vec<(DVec2, DVec2)>,
-    /// The value with the style's prefix and suffix.
+    /// The value with the style's prefix and suffix, then the dimension's own.
     pub text: String,
+    /// The dimension's own line over the value, and under the dimension line.
+    pub above: String,
+    pub below: String,
     /// Bottom center of the text, which is rotated by `text_angle` (radians).
     pub text_pos: DVec2,
     pub text_angle: f64,
@@ -570,7 +589,16 @@ pub fn dimension_layout(dim: &Dimension, scale: u32, style: &DimensionStyle) -> 
             (format!("{prefix} {}", format::meters(dim.value())), mid + up * text_offset, angle)
         }
     };
-    Some(DimensionLayout { lines, marks, text: style.label(&text), text_pos, text_angle })
+    let (above, below) = (dim.text.above.clone(), dim.text.below.clone());
+    Some(DimensionLayout {
+        lines,
+        marks,
+        text: dim.text.label(&style.label(&text)),
+        above,
+        below,
+        text_pos,
+        text_angle,
+    })
 }
 
 /// Text angle that keeps text along `u` upright, and the side "above" it.
@@ -598,6 +626,7 @@ mod tests {
             kind,
             refs: Default::default(),
             locked: None,
+            text: Default::default(),
         }
     }
 
@@ -659,6 +688,53 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn a_dimension_adds_its_own_text_around_the_types() {
+        use crate::Prim;
+        // At 1:100 a paper millimeter is 0.1 m; the line is 1 m above the points.
+        let mut d = dim((0.0, 0.0), (4.0, 0.0), 1.0, DimensionKind::Linear { dir: DVec2::X });
+        d.text = cc_core::DimensionText {
+            prefix: "±".into(),
+            suffix: "VIF".into(),
+            above: "CLEAR".into(),
+            below: "TYP.".into(),
+        };
+        let style = DimensionStyle { prefix: "~".into(), opaque_text: true, ..DimensionStyle::default() };
+        let layout = dimension_layout(&d, 100, &style).unwrap();
+        assert_eq!(layout.text, format!("± ~{} VIF", format::meters(4.0)));
+        let mut out = Drawing2D::default();
+        draw_dimension(&mut out, &layout, &style, 2.5, 100, None);
+        let texts: Vec<(f64, &str)> = out
+            .prims
+            .iter()
+            .filter_map(|p| match p {
+                Prim::Text { pos, text, .. } => Some((pos.y, text.as_str())),
+                _ => None,
+            })
+            .collect();
+        let (value_y, offset, height) = (layout.text_pos.y, style.text_offset * 0.1, 0.25);
+        assert_eq!(texts.len(), 3, "{texts:?}");
+        assert!(texts.iter().any(|(y, t)| *t == "CLEAR" && (y - (value_y + height * LINE_SPACING)).abs() < 1e-9));
+        // Below the dimension line as far as the value is above it.
+        assert!(texts.iter().any(|(y, t)| *t == "TYP." && (y + height - (1.0 - offset)).abs() < 1e-9));
+        // Each line of an opaque text gets its box.
+        assert_eq!(out.prims.iter().filter(|p| matches!(p, Prim::Fill { .. })).count(), 3);
+        // No text of its own: only the value.
+        d.text = Default::default();
+        let mut plain = Drawing2D::default();
+        draw_dimension(&mut plain, &dimension_layout(&d, 100, &style).unwrap(), &style, 2.5, 100, None);
+        assert_eq!(plain.prims.iter().filter(|p| matches!(p, Prim::Text { .. })).count(), 1);
+    }
+
+    #[test]
+    fn dimension_text_is_checked_and_repaired() {
+        let mut t = cc_core::DimensionText { above: "A\nB".into(), suffix: "x".repeat(100), ..Default::default() };
+        assert!(t.check().is_some_and(|m| m.contains("suffix")));
+        assert_eq!(t.repair(), 2);
+        assert_eq!((t.above.as_str(), t.suffix.chars().count()), ("A B", cc_core::MAX_DIMENSION_TEXT));
+        assert!(t.check().is_none());
     }
 
     #[test]

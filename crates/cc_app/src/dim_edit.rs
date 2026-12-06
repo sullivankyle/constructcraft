@@ -306,6 +306,7 @@ mod tests {
             kind: Default::default(),
             refs: Default::default(),
             locked: None,
+            text: Default::default(),
         };
         let id = state.create_element("dim".into(), level, ty, ElementKind::Dimension(Box::new(dim)));
         state.sync();
@@ -354,6 +355,7 @@ mod tests {
             kind: DimensionKind::Linear { dir: DVec2::X },
             refs: Default::default(),
             locked: None,
+            text: Default::default(),
         };
         let id = state.create_element("dim".into(), level, ty, ElementKind::Dimension(Box::new(dim)));
         state.sync();
@@ -407,6 +409,7 @@ mod tests {
             kind: DimensionKind::Linear { dir: DVec2::X },
             refs: Default::default(),
             locked: None,
+            text: Default::default(),
         };
         let refs = cc_engine::dimensions::associate(state.project(), &drawing, &dim).refs;
         assert!(refs[0].is_none() && refs[1].is_some_and(|r| r.element() == Some(cid)));
@@ -458,6 +461,7 @@ mod tests {
             kind: DimensionKind::Angular { vertex, rays: Default::default() },
             refs: Default::default(),
             locked: None,
+            text: Default::default(),
         };
         let dim = cc_engine::dimensions::associate(state.project(), &drawing, &dim);
         assert!(dim.refs.iter().all(Option::is_some), "{:?}", dim.refs);
@@ -492,6 +496,7 @@ mod tests {
             kind: DimensionKind::Linear { dir: DVec2::Y },
             refs: Default::default(),
             locked: None,
+            text: Default::default(),
         };
         let dim = cc_engine::dimensions::associate(state.project(), &drawing, &dim);
         let targets: Vec<_> = dim.refs.iter().map(|r| r.map(|r| r.target)).collect();

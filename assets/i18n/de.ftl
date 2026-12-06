@@ -2945,6 +2945,8 @@ prop-dim-line-extension = Überstand der Maßlinie
 prop-dim-text-offset = Textabstand
 prop-dim-prefix = Präfix
 prop-dim-suffix = Suffix
+prop-dim-text-above = Text oben
+prop-dim-text-below = Text unten
 prop-dim-opaque-text = Deckender Texthintergrund
 
 # Detail components

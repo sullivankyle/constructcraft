@@ -2945,6 +2945,8 @@ prop-dim-line-extension = 寸法線の延長
 prop-dim-text-offset = 文字の間隔
 prop-dim-prefix = 接頭辞
 prop-dim-suffix = 接尾辞
+prop-dim-text-above = 上部テキスト
+prop-dim-text-below = 下部テキスト
 prop-dim-opaque-text = 文字の背景を不透明にする
 
 # Detail components

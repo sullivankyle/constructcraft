@@ -2945,6 +2945,8 @@ prop-dim-line-extension = Extensión de la línea de cota
 prop-dim-text-offset = Separación del texto
 prop-dim-prefix = Prefijo
 prop-dim-suffix = Sufijo
+prop-dim-text-above = Texto encima
+prop-dim-text-below = Texto debajo
 prop-dim-opaque-text = Fondo del texto opaco
 
 # Detail components

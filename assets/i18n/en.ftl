@@ -2945,6 +2945,8 @@ prop-dim-line-extension = Dimension line extension
 prop-dim-text-offset = Text offset
 prop-dim-prefix = Prefix
 prop-dim-suffix = Suffix
+prop-dim-text-above = Text above
+prop-dim-text-below = Text below
 prop-dim-opaque-text = Opaque text background
 
 # Detail components

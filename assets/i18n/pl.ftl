@@ -2945,6 +2945,8 @@ prop-dim-line-extension = Wydłużenie linii wymiarowej
 prop-dim-text-offset = Odsunięcie tekstu
 prop-dim-prefix = Przedrostek
 prop-dim-suffix = Przyrostek
+prop-dim-text-above = Tekst nad
+prop-dim-text-below = Tekst pod
 prop-dim-opaque-text = Nieprzezroczyste tło tekstu
 
 # Detail components

@@ -3329,6 +3329,7 @@ fn dimension_tool(
         kind,
         refs: Default::default(),
         locked: None,
+        text: Default::default(),
     };
     match mode {
         DimensionMode::Aligned | DimensionMode::Linear | DimensionMode::Ordinate => {
