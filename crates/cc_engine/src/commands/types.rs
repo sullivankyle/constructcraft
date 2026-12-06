@@ -338,7 +338,7 @@ impl Command for TypeDelete {
             return Err(EngineError::rejected("the last type of a category cannot be deleted"));
         }
         let legends_use =
-            p.views.values().any(|v| matches!(&v.kind, cc_core::ViewKind::Legend { types } if types.contains(&id)));
+            p.views.values().any(|v| matches!(&v.kind, cc_core::ViewKind::Legend { types, .. } if types.contains(&id)));
         // Sheets on it move to the first other title block, as repair does.
         let replacement = p.title_blocks().into_iter().find(|t| *t != id);
         let sheets: Vec<_> = p
@@ -356,7 +356,7 @@ impl Command for TypeDelete {
             if legends_use {
                 let views: Vec<_> = e.project().views.keys().copied().collect();
                 for v in views {
-                    if let Some(cc_core::ViewKind::Legend { types }) = e.view_mut(v).map(|v| &mut v.kind) {
+                    if let Some(cc_core::ViewKind::Legend { types, .. }) = e.view_mut(v).map(|v| &mut v.kind) {
                         types.retain(|t| *t != id);
                     }
                 }

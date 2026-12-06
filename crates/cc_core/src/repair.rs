@@ -419,6 +419,9 @@ impl Project {
         // Bar marking: numbers in range, usable frozen marks.
         repairs += self.bar_marking.repair();
 
+        // Keynotes: distinct keys, bounded text, parents that exist without cycles.
+        repairs += crate::keynote::repair(&mut self.keynotes);
+
         // Sun presets: named, distinct, bounded, their values in range.
         repairs += crate::sun::repair_presets(&mut self.sun_presets);
 
@@ -951,7 +954,7 @@ impl Project {
                         repairs += 1;
                     }
                 }
-                ViewKind::Legend { types } => {
+                ViewKind::Legend { types, .. } => {
                     let before = types.len();
                     types.retain(|t| type_ids.contains(t));
                     repairs += before - types.len();

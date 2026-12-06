@@ -101,6 +101,23 @@ pub fn new_legend(state: &mut AppState) -> Option<ViewId> {
     new_view(state, "legend", None, None)
 }
 
+pub fn new_keynote_legend(state: &mut AppState) -> Option<ViewId> {
+    new_view(state, "keynote_legend", None, None)
+}
+
+/// Load the project's keynote table from a keynote file the user picks.
+pub fn load_keynotes(state: &mut AppState) {
+    let Some(path) = rfd::FileDialog::new().add_filter(t!("file-filter-keynotes"), &["txt", "tsv"]).pick_file() else {
+        return;
+    };
+    let path = path.display().to_string();
+    let command = cc_engine::commands::keynotes::KeynotesLoad { path: Some(path), text: None };
+    if let Some(out) = run(state, command) {
+        let count = out.get("count").and_then(|c| c.as_u64()).unwrap_or(0);
+        state.message = t!("msg-keynotes-loaded", "count" => count);
+    }
+}
+
 pub fn new_drafting_view(state: &mut AppState) -> Option<ViewId> {
     new_view(state, "drafting", None, None)
 }

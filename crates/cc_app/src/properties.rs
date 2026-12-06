@@ -3701,7 +3701,7 @@ fn view_sections(ui: &mut Ui, state: &mut AppState, id: ViewId) {
     });
 
     match &view.kind {
-        ViewKind::Legend { types } => {
+        ViewKind::Legend { types, keynotes: false } => {
             section(ui, "legend-types", t!("prop-legend-types"), |ui| legend_types(ui, state, id, types));
         }
         ViewKind::Sheet { viewports, .. } => {
@@ -3718,7 +3718,7 @@ fn legend_types(ui: &mut Ui, state: &mut AppState, id: ViewId, current: &[cc_cor
         let mut on = current.contains(&tid);
         if row(ui, &name, |ui| crate::table::checkbox(ui, &mut on)).changed() {
             crate::engine_edit::view(state, id, None, |x| {
-                if let ViewKind::Legend { types } = &mut x.kind {
+                if let ViewKind::Legend { types, .. } = &mut x.kind {
                     if on {
                         types.push(tid);
                     } else {

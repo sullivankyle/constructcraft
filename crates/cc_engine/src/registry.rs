@@ -521,6 +521,8 @@ registry![
         sun::SunPosition,
         sun::SunFrames,
         sun::SunPresetsList,
+        keynotes::KeynotesLoad,
+        keynotes::KeynotesList,
         sun::SunPresetSave,
         sun::SunPresetRename,
         sun::SunPresetDelete,

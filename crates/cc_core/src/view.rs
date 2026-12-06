@@ -444,6 +444,10 @@ pub enum ViewKind {
     },
     Legend {
         types: Vec<ElementTypeId>,
+        /// A keynote legend: a table of the keynotes the model uses (see
+        /// [`crate::keynote`]) instead of type symbols.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        keynotes: bool,
     },
     /// A 2D view independent of the model, with its own scale: it shows no
     /// model geometry, only what is drawn in it (the elements it owns, such

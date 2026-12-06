@@ -123,6 +123,10 @@ pub struct Project {
     /// [`crate::plugin_data`]; tracked as settings).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub plugin_data: crate::plugin_data::PluginData,
+    /// The keynote table types point to by key (see [`crate::keynote`];
+    /// tracked as settings).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keynotes: Vec<crate::keynote::Keynote>,
     /// The design option new elements go into and views without a choice of
     /// their own show for its set: session state, not saved nor undone (set
     /// through [`crate::Document::set_active_option`]).
@@ -181,6 +185,7 @@ impl Project {
             bar_marking: Default::default(),
             sun_presets: Vec::new(),
             plugin_data: BTreeMap::new(),
+            keynotes: Vec::new(),
             active_option: None,
             next_id: 1,
         }
@@ -478,7 +483,7 @@ impl Project {
             add_view(&mut p, name, model_scale, ViewKind::Elevation { direction });
         }
         let all_types: Vec<_> = p.types.values().filter(|t| t.category().is_model()).map(|t| t.id).collect();
-        add_view(&mut p, &n("tpl-legend"), plan_scale, ViewKind::Legend { types: all_types });
+        add_view(&mut p, &n("tpl-legend"), plan_scale, ViewKind::Legend { types: all_types, keynotes: false });
         for (name, category) in [
             (&n("tpl-schedule-doors"), Category::Door),
             (&n("tpl-schedule-windows"), Category::Window),
@@ -552,7 +557,7 @@ impl Project {
             added.push(id);
         }
         for view in self.views.values_mut() {
-            if let ViewKind::Legend { types } = &mut view.kind {
+            if let ViewKind::Legend { types, .. } = &mut view.kind {
                 types.extend(added.iter().copied());
             }
         }
@@ -595,7 +600,7 @@ impl Project {
             added.push(id);
         }
         for view in self.views.values_mut() {
-            if let ViewKind::Legend { types } = &mut view.kind {
+            if let ViewKind::Legend { types, .. } = &mut view.kind {
                 types.extend(added.iter().copied());
             }
         }
@@ -1101,6 +1106,7 @@ impl Project {
             pipe_series,
             sun_presets,
             plugin_data,
+            keynotes,
             active_option,
             next_id,
         } = self;
@@ -1131,6 +1137,7 @@ impl Project {
             pipe_series: pipe_series.clone(),
             sun_presets: sun_presets.clone(),
             plugin_data: plugin_data.clone(),
+            keynotes: keynotes.clone(),
             active_option: *active_option,
             next_id: *next_id,
         }

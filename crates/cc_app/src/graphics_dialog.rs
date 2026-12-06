@@ -807,6 +807,7 @@ fn params() -> Vec<FilterParam> {
         F::Manufacturer,
         F::Model,
         F::FireRating,
+        F::Keynote,
         F::Name,
         F::Number,
         F::ComponentName,

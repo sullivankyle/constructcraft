@@ -298,3 +298,44 @@ pub fn legend(project: &Project, types: &[ElementTypeId], scale: u32) -> Drawing
     }
     d
 }
+
+/// Keynote legend: a table of the keynotes the model's types use (and the
+/// keynotes that group them), by key, each with its text. Types point to a
+/// keynote by key (see [`cc_core::keynote`]); a key not in the project's
+/// keynote table shows with an empty text.
+pub fn keynote_legend(project: &Project, title: &str, scale: u32, label: &dyn Fn(&str) -> String) -> Drawing2D {
+    crate::schedule::drawing(&keynote_table(project), title, scale, label)
+}
+
+/// The rows of [`keynote_legend`]: key and text, in key order.
+pub fn keynote_table(project: &Project) -> crate::schedule::Table {
+    use crate::schedule::{Cell, Row, Table};
+    use std::collections::BTreeSet;
+    let used: BTreeSet<ElementTypeId> = project.elements.values().map(|e| e.type_id).collect();
+    let mut keys: BTreeSet<String> = used
+        .iter()
+        .filter_map(|id| project.element_type(*id))
+        .map(|t| t.info.keynote.trim().to_string())
+        .filter(|k| !k.is_empty())
+        .collect();
+    // Parents, bounded by the table size (repair keeps them acyclic).
+    for key in keys.clone() {
+        let mut at = cc_core::keynote::find(&project.keynotes, &key).and_then(|k| k.parent.clone());
+        let mut steps = 0;
+        while let Some(p) = at {
+            if steps > project.keynotes.len() || !keys.insert(p.clone()) {
+                break;
+            }
+            at = cc_core::keynote::find(&project.keynotes, &p).and_then(|k| k.parent.clone());
+            steps += 1;
+        }
+    }
+    let rows = keys
+        .into_iter()
+        .map(|key| {
+            let text = cc_core::keynote::find(&project.keynotes, &key).map(|k| k.text.clone()).unwrap_or_default();
+            Row::new(cc_core::ElementId(0), vec![Cell::Text(key), Cell::Text(text)])
+        })
+        .collect();
+    Table { headers: vec!["col-keynote-key", "col-keynote-text"], rows, ..Default::default() }
+}
