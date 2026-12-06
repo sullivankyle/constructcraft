@@ -561,6 +561,11 @@ impl Project {
                     repairs += 1;
                 }
             }
+            // A text dragged to a bad spot goes back to its own.
+            if !d.text_offset_ok() {
+                d.text_offset = None;
+                repairs += 1;
+            }
             // A lock that cannot hold goes; one its dimension no longer shows takes the value shown (#447).
             if let Some(value) = d.locked {
                 if !(d.can_lock() && plans.contains(&d.view) && value.is_finite() && value > 0.0) {

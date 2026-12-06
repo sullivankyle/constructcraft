@@ -139,6 +139,12 @@ fn patched(
         | cc_core::ElementKind::WallOpening(h) => {
             super::wall_spline::refuse(p, h.host, "doors, windows and niches are not placed in spline walls yet")?;
         }
+        cc_core::ElementKind::Dimension(d) if !d.text_offset_ok() => {
+            return Err(EngineError::invalid(format!(
+                "text_offset must be a finite move of at most {} m",
+                cc_core::MAX_DIMENSION_TEXT_OFFSET
+            )));
+        }
         cc_core::ElementKind::Beam(b) => {
             super::create::check_bulge(b.bulge)?;
             super::create::check_beam_arc(p, type_id.unwrap_or(element.type_id), b)?;

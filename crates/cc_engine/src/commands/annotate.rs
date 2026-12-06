@@ -86,7 +86,8 @@ impl Command for DimensionCreate {
             "diameter" => DimensionKind::Diameter,
             other => return Err(EngineError::invalid(format!("unknown dimension kind '{other}'"))),
         };
-        let dim = Dimension { view: view_id, a, b, offset, kind, refs: Default::default(), locked: None };
+        let dim =
+            Dimension { view: view_id, a, b, offset, kind, refs: Default::default(), locked: None, text_offset: None };
         if dim.value().is_nan() || dim.value() <= 1e-6 {
             return Err(EngineError::invalid(t!("msg-dimension-zero")));
         }

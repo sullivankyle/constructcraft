@@ -451,6 +451,7 @@ mod tests {
             kind: DimensionKind::Linear { dir: DVec2::X },
             refs: [Some(r), None],
             locked: None,
+            text_offset: None,
         };
         let id = doc.edit("dim", |e| {
             let el = crate::Element {
@@ -557,6 +558,7 @@ mod tests {
             kind: DimensionKind::Angular { vertex: corner, rays },
             refs,
             locked: None,
+            text_offset: None,
         };
         let id = doc.edit("dim", |e| {
             e.add_element(crate::Element {
@@ -617,6 +619,7 @@ mod tests {
             kind: DimensionKind::Linear { dir: DVec2::Y },
             refs,
             locked: None,
+            text_offset: None,
         };
         let id = doc.edit("dim", |e| {
             e.add_element(crate::Element {
@@ -678,6 +681,7 @@ mod tests {
                 kind: DimensionKind::Aligned,
                 refs: [Some(r), None],
                 locked: None,
+                text_offset: None,
             };
             let id = doc.edit("dim", |e| {
                 let id = crate::ElementId(e.alloc_id());
