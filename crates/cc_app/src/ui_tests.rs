@@ -7962,6 +7962,69 @@ fn tab_cycles_the_preselection_on_the_canvas() {
 /// selects the room), turned by the grip of the room selected alone, hidden
 /// from its context menu; a grid's bubble is dragged with an elbow.
 #[test]
+fn dragging_a_selected_elements_tag_moves_the_tags_of_the_whole_selection() {
+    use glam::DVec2;
+    let mut state = sample_state();
+    let p = state.project();
+    let first = p.elements.values().find(|e| matches!(e.kind, cc_core::ElementKind::Room(_))).unwrap();
+    let level = first.level;
+    let rooms: Vec<_> = p
+        .elements
+        .values()
+        .filter(|e| matches!(e.kind, cc_core::ElementKind::Room(_)) && e.level == level)
+        .map(|e| e.id)
+        .take(2)
+        .collect();
+    assert_eq!(rooms.len(), 2, "the sample has two rooms on a level");
+    let plan = p.views.values().find(|v| v.is_plan() && v.level() == Some(level)).unwrap().id;
+    let origin = match &first.kind {
+        cc_core::ElementKind::Room(r) => r.position,
+        _ => DVec2::ZERO,
+    };
+    state.active_view = Some(plan);
+    state.set_tool(crate::tools::Tool::Select);
+    state.selection = rooms.iter().copied().collect();
+    let xf_of = move |rect: egui::Rect| crate::paint::Xf { screen: rect.center(), origin, scale: 20.0 };
+    let mut harness = themed_harness(state, egui::vec2(600.0, 400.0), egui::Theme::Light, move |ui, state| {
+        let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
+        let xf = xf_of(resp.rect);
+        let Some(view) = state.active_view.and_then(|v| state.project().view(v).cloned()) else { return };
+        let Some(drawing) = state.drawing(view.id) else { return };
+        crate::tools::handle(ui, &resp, &painter, state, &view, &xf, &drawing);
+    });
+    harness.run();
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 400.0));
+    let tag = harness.state_mut().drawing(plan).unwrap().tags.iter().find(|t| t.element == rooms[0]).copied().unwrap();
+    let from = xf_of(rect).to_screen(tag.center);
+    let by = egui::vec2(20.0, 0.0);
+    let move_to = |h: &mut Harness<'static, AppState>, pos: egui::Pos2, pressed: Option<bool>| {
+        h.input_mut().events.push(egui::Event::PointerMoved(pos));
+        if let Some(pressed) = pressed {
+            let button = egui::PointerButton::Primary;
+            h.input_mut().events.push(egui::Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers: Default::default(),
+            });
+        }
+        h.run();
+    };
+    move_to(&mut harness, from, Some(true));
+    for k in 1..=4 {
+        move_to(&mut harness, from + by * (k as f32 / 4.0), None);
+    }
+    move_to(&mut harness, from + by, Some(false));
+    // Both tags moved 1 m to the right, in one step; the selection stays.
+    let view = harness.state().project().view(plan).unwrap().clone();
+    for id in &rooms {
+        let offset = view.tags.get(id).copied().unwrap_or_default().offset;
+        assert!((offset - DVec2::new(1.0, 0.0)).length() < 1e-6, "{id:?}: {offset:?}");
+    }
+    assert_eq!(harness.state().selection.len(), 2);
+}
+
+#[test]
 fn tags_and_bubbles_are_dragged_turned_and_hidden_on_the_canvas() {
     use glam::DVec2;
     let mut state = sample_state();
