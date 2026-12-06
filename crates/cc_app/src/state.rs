@@ -238,6 +238,9 @@ pub struct AppState {
     pub browser_search: String,
     /// Selected viewport on a sheet: (sheet, viewport index).
     pub sheet_selection: Option<(ViewId, usize)>,
+    /// A view placed on a sheet and edited there: (sheet, view). While the
+    /// sheet's tab is active, the view is the active view (see [`crate::sheet`]).
+    pub active_viewport: Option<(ViewId, ViewId)>,
     /// View whose mark is selected: a section's in a plan (see
     /// [`crate::section_mark`]) or a callout's (see [`crate::callout_ui`]).
     pub section_selection: Option<ViewId>,
@@ -401,6 +404,7 @@ impl AppState {
             rename: None,
             browser_search: String::new(),
             sheet_selection: None,
+            active_viewport: None,
             section_selection: None,
             message: String::new(),
             hint: StatusHint::default(),
@@ -583,6 +587,12 @@ impl AppState {
                 && project.view(sheet).is_none()
             {
                 self.sheet_selection = None;
+            }
+            if self
+                .active_viewport
+                .is_some_and(|(sheet, view)| project.view(sheet).is_none() || project.view(view).is_none())
+            {
+                self.active_viewport = None;
             }
             if self.section_selection.is_some_and(|v| project.view(v).is_none()) {
                 self.section_selection = None;
