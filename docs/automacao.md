@@ -41,7 +41,7 @@ ccad -p casa.ccad --save run element_set id=57 'params={"shape": {"Gable": {"slo
 
 Objetos se mesclam campo a campo; listas e valores simples substituem; `null` limpa um valor opcional. `material_set` e `units_set` (no formato de `material_get` e `units_get`) funcionam do mesmo jeito.
 
-**Gráficos das vistas.** O que uma vista mostra e como faz parte da vista: `view_graphics_get` lista a visibilidade e as sobreposições de cada categoria, os filtros aplicados e as sobreposições de elementos; `view_graphics_set` mostra ou oculta uma categoria e sobrepõe suas linhas em projeção e de corte (cor, espessura em mm de papel, padrão), preenchimentos de superfície e de corte (cor, padrão), meio-tom e transparência; `element_override_set` e `element_hide_in_view` fazem o mesmo para elementos numa vista. As sobreposições são objetos como `{"cut_lines": {"color": [255, 0, 0], "weight": 0.5, "pattern": "Dash"}, "cut_fill": {"pattern": "Solid", "color": [200, 200, 200]}, "halftone": true, "transparency": 0.4}` e se mesclam como `params` (`null` redefine um atributo, `reset: true` recomeça). Valem em plantas, plantas de forro, elevações, cortes, vistas 3D, folhas e exportações PDF/SVG.
+**Gráficos das vistas.** O que uma vista mostra e como faz parte da vista: `view_graphics_get` lista a visibilidade e as sobreposições de cada categoria, os filtros aplicados e as sobreposições de elementos; `view_graphics_set` mostra ou oculta uma categoria e sobrepõe suas linhas em projeção e de corte (cor, espessura em mm de papel, padrão), preenchimentos de superfície e de corte (cor, padrão), meio-tom e transparência; `element_override_set` e `element_hide_in_view` fazem o mesmo para elementos numa vista. As sobreposições são objetos como `{"cut_lines": {"color": [255, 0, 0], "weight": 0.5, "pattern": "Dash"}, "cut_fill": {"pattern": "Solid", "color": [200, 200, 200]}, "halftone": true, "transparency": 0.4}` e se mesclam como `params` (`null` redefine um atributo, `reset: true` recomeça). Valem em plantas, plantas de forro, elevações, cortes, vistas 3D, folhas e exportações PDF/SVG. As marcas que uma vista desenha de outras vistas têm categorias próprias, que só as mostram ou ocultam: `sectionmark` (marcas de corte nas plantas), `elevationmark` (marcas de elevação nas plantas) e `calloutmark` (chamadas de detalhe nas vistas onde estão); `element_hide_in_view` com o id de um corte, de uma elevação ou da vista de uma chamada oculta só essa marca nessa vista (`view_graphics_get` as lista em `hidden_marks`).
 
 ```sh
 ccad -p casa.ccad --save run view_graphics_set view=Térreo category=door visible=false
@@ -85,7 +85,7 @@ Com `--lang ru` ou `CCAD_LANG=ru`, as medidas exibidas em tabelas, desenhos e ex
 
 **Vistas de desenho.** `view_create` com `kind: "drafting"` cria uma vista 2D independente do modelo (categoria `drafting`, 1:10 a menos que `scale` diga outra coisa): ela não desenha a geometria do modelo, só os elementos colocados nela — `text_create`, `dimension_create` (e as formas em cadeia e ordenada), `cad_import` e `image_import` a aceitam como `view`. `view_get` mostra sua `scale` e `detail`, `view_set` os altera (ela não tem fase nem estilo visual) e `view_graphics_set` oculta ou sobrepõe suas categorias. Vai para folhas com `sheet_place_view` e é exportada com `view_export` (PNG, SVG, PDF, DXF) como as outras vistas; `view_delete` exclui o que foi desenhado nela.
 
-**Chamadas de detalhe e vistas de detalhe.** `callout_create` desenha uma chamada de detalhe numa planta, planta de forro, corte ou elevação (`parent`): `rect` são dois cantos opostos nas coordenadas de desenho da vista (metros; `y` é a altura em cortes e elevações). Ela cria uma vista de detalhe dessa região (chamada `Detalhe N` a menos que `name` diga outra coisa, na escala `scale`, por padrão uma escala usual cerca de cinco vezes maior que a da vista: 1:10 sob 1:50) do mesmo tipo da vista, que continua ligada ao modelo: segue o nível, a linha de corte ou a direção da vista mãe, mostra o modelo como ela (fase, nível de detalhe, estilo visual, gráficos) e é recortada pelo retângulo, e suas próprias linhas de detalhe, regiões, componentes de detalhe, textos e cotas são desenhados inteiros. Com `drafting`, a chamada aponta para essa vista de desenho existente (sem recorte; uma chamada por vista de desenho). A vista mãe desenha a chamada como um retângulo de cantos arredondados e uma marca: o número do detalhe na folha sobre o número da folha depois de colocado, senão a última palavra do nome sobre um traço. `view_get` mostra `crop` (`[[x mín, y mín], [x máx, y máx]]`) e `callout` (`parent`, `parent_name`, `rect`, `drafting`); `view_set` `crop` move ou redimensiona a chamada de uma vista de detalhe (são um só retângulo), recorta qualquer planta, corte ou elevação, ou com `null` volta a mostrar tudo (uma chamada precisa do seu retângulo); numa vista de desenho apontada por uma chamada, move essa chamada. `callouts_list` lista as chamadas desenhadas numa vista, `callout_remove` remove uma chamada e mantém a vista, `view_delete` de uma vista de detalhe remove sua chamada, e excluir a vista mãe deixa os detalhes como vistas recortadas comuns. As plantas não desenham a vista de detalhe de um corte ou elevação como outra marca de corte ou elevação. Arquivos cujas chamadas apontam para vistas inexistentes, ou cujos recortes não são retângulos válidos, são reparados ao abrir.
+**Chamadas de detalhe e vistas de detalhe.** `callout_create` desenha uma chamada de detalhe numa planta, planta de forro, corte ou elevação (`parent`): `rect` são dois cantos opostos nas coordenadas de desenho da vista (metros; `y` é a altura em cortes e elevações). Ela cria uma vista de detalhe dessa região (chamada `Detalhe N` a menos que `name` diga outra coisa, na escala `scale`, por padrão uma escala usual cerca de cinco vezes maior que a da vista: 1:10 sob 1:50) do mesmo tipo da vista, que continua ligada ao modelo: segue o nível, a linha de corte ou a direção da vista mãe, mostra o modelo como ela (fase, nível de detalhe, estilo visual, gráficos) e é recortada pelo retângulo, e suas próprias linhas de detalhe, regiões, componentes de detalhe, textos e cotas são desenhados inteiros. Com `drafting`, a chamada aponta para essa vista de desenho existente (sem recorte; uma chamada por vista de desenho). A vista mãe desenha a chamada como um retângulo de cantos arredondados e uma marca: o número do detalhe na folha sobre o número da folha depois de colocado, senão um traço sobre um traço. `view_get` mostra `crop` (`[[x mín, y mín], [x máx, y máx]]`) e `callout` (`parent`, `parent_name`, `rect`, `drafting`); `view_set` `crop` move ou redimensiona a chamada de uma vista de detalhe (são um só retângulo), recorta qualquer planta, corte ou elevação, ou com `null` volta a mostrar tudo (uma chamada precisa do seu retângulo); numa vista de desenho apontada por uma chamada, move essa chamada. `callouts_list` lista as chamadas desenhadas numa vista, `callout_remove` remove uma chamada e mantém a vista, `view_delete` de uma vista de detalhe remove sua chamada, e excluir a vista mãe deixa os detalhes como vistas recortadas comuns. As plantas não desenham a vista de detalhe de um corte ou elevação como outra marca de corte ou elevação. Arquivos cujas chamadas apontam para vistas inexistentes, ou cujos recortes não são retângulos válidos, são reparados ao abrir.
 
 ```sh
 ccad -p casa.ccad --save run callout_create parent="Térreo" rect=[[2,3],[5,6]] scale=20
@@ -336,7 +336,7 @@ Uma ala transversal ou um avanço é unido ao telhado que encontra com `roof_joi
 
 ### Perfis estruturais
 
-Tipos de pilar e de viga são desenhados e construídos com um perfil estrutural: uma forma paramétrica padrão (`i`, `channel`, `rect_tube`, `cold_lipped_u`, `rect`…) de um material (`steel`, `cold_formed`, `timber`, `concrete`), ou um esboço. `profile_catalog` lista as séries embutidas (W, HP, IPE, HEA, HEB, perfis formados a frio da NBR 6355, madeira serrada, MLC, SHS, RHS, CHS) e, com `series` (e `search`), suas linhas; `profile_import` copia linhas para o projeto como perfis que lembram sua origem no catálogo (`on_clash`: `keep` mantém o perfil existente, o padrão, ou `rename`). `profile_type_create` cria um tipo de pilar ou de viga de um perfil, com um material da sua classe; `type_set` muda o `profile` de um tipo (um nome, ou `null` para a seção própria), `profile_rotation_deg` e `profile_mirror`. `profile_create`, `profile_set`, `profile_duplicate` e `profile_delete` (`replace_with`) editam perfis, e os tipos que os usam acompanham; `profile_get` dá o contorno e as propriedades da seção, `element_get` a `derived.section` de um pilar ou viga (área, massa por metro, momentos de inércia e módulos resistentes) e `analytical_model` a seção de cada barra. As barras de uma viga em arco seguem o arco: cada uma tem um `arc` (`bulge`, `center`, `radius`, `sweep` em graus) e o comprimento do arco em `length` (formato 3); `arc_segments` (em `analytical_model` e `analytical_export`) escreve cada uma como esse número de barras retas entre nós sobre o arco, para programas que só aceitam barras retas. O formato 4 deixa o modelo completo para programas de análise: cada nó de apoio traz o `base_support` do seu pilar (`fixed` ou `pinned`: o `base_support` do `column_create`, ou `element_set` com `{"base_support": "Pinned"}`) e a sua `restraint` (`[ux, uy, uz, rx, ry, rz]`, verdadeiro onde restringido), cada seção a `shape` e o `material` do perfil, o documento lista os `materials` das barras com `modulus`, `shear_modulus`, `poisson`, `density` e resistências (unidades SI, null onde o material não os tem), declara todas as unidades em `units` e os eixos das propriedades de seção e das restrições em `axes`; e o topo de um pilar em que só chegam vigas termina no eixo delas, sem uma barra curta acima do nó.
+Tipos de pilar e de viga são desenhados e construídos com um perfil estrutural: uma forma paramétrica padrão (`i`, `channel`, `rect_tube`, `cold_lipped_u`, `rect`…) de um material (`steel`, `cold_formed`, `timber`, `concrete`), ou um esboço. `profile_catalog` lista as séries embutidas (W, HP, IPE, HEA, HEB, perfis formados a frio da NBR 6355, madeira serrada, MLC, SHS, RHS, CHS) e, com `series` (e `search`), suas linhas; `profile_import` copia linhas para o projeto como perfis que lembram sua origem no catálogo (`on_clash`: `keep` mantém o perfil existente, o padrão, ou `rename`). `profile_type_create` cria um tipo de pilar ou de viga de um perfil, com um material da sua classe; `type_set` muda o `profile` de um tipo (um nome, ou `null` para a seção própria), `profile_rotation_deg` e `profile_mirror`. `profile_create`, `profile_set`, `profile_duplicate` e `profile_delete` (`replace_with`) editam perfis, e os tipos que os usam acompanham; `profile_get` dá o contorno e as propriedades da seção, `element_get` a `derived.section` de um pilar ou viga (área, massa por metro, momentos de inércia e módulos resistentes) e `analytical_model` a seção de cada barra. As barras de uma viga em arco seguem o arco: cada uma tem um `arc` (`bulge`, `center`, `radius`, `sweep` em graus) e o comprimento do arco em `length` (formato 3); `arc_segments` (em `analytical_model` e `analytical_export`) escreve cada uma como esse número de barras retas entre nós sobre o arco, para programas que só aceitam barras retas. O formato 4 deixa o modelo completo para programas de análise: cada nó de apoio traz o `base_support` do seu pilar (`fixed` ou `pinned`: o `base_support` do `column_create`, ou `element_set` com `{"base_support": "Pinned"}`) e a sua `restraint` (`[ux, uy, uz, rx, ry, rz]`, verdadeiro onde restringido), cada seção a `shape` e o `material` do perfil, o documento lista os `materials` das barras com `modulus`, `shear_modulus`, `poisson`, `density` e resistências (unidades SI, null onde o material não os tem), declara todas as unidades em `units` e os eixos das propriedades de seção e das restrições em `axes`; e o topo de um pilar em que só chegam vigas termina no eixo delas, sem uma barra curta acima do nó. O formato 5 põe o nó de um pilar de setor de anel no centroide da sua seção (fora do ponto de inserção, o meio da caixa da seção), e uma viga em arco que chega a um pilar cujo eixo está fora do arco mantém o seu arco: termina no ponto do arco mais próximo do eixo, e uma barra de `kind` `link` (`rigid: true`, com `type`, `section` e `material` nulos) liga esse ponto ao nó do pilar.
 
 ```text
 {"command": "profile_import", "args": {"series": "IPE", "designations": ["IPE 200"]}}
@@ -589,6 +589,41 @@ Argumentos e resultados são JSON: objetos são tabelas com chaves de texto, lis
 
 **O sandbox.** Os scripts rodam num Lua restrito: as bibliotecas `table`, `string`, `math`, `utf8` e `coroutine` e as funções básicas, sem `io`, `os`, `debug`, `package`, `require`, `load`, `dofile` nem `loadfile`. Um script só chega ao projeto pelos comandos, e a arquivos só pelos comandos que os leem ou gravam. Para a data e a hora, rode o comando de consulta `clock_now`: `ccad.run("clock_now", {})` devolve a hora local do computador como `iso` (`2026-11-28T16:45:00-08:00`), `date` (`2026-11-28`), `time` (`16:45`), `second`, `offset` (`-08:00`) e `zone` (como `America/Sao_Paulo`, ou `ccad.null` quando o fuso do sistema não pode ser lido, e os valores ficam em UTC), além de `utc` (`2026-11-29T00:45:00Z`) e `unix` (segundos desde 1970). Plugins não precisam de permissão para ele: ele só lê o relógio. Cada execução tem um limite de 500 milhões de instruções Lua, 60 segundos e 256 MB de memória (as funções de texto contam pelo tamanho do texto, a busca de padrões pelos passos, e `string.rep` e `string.gsub` geram no máximo 16 MB); passando deles, ela para com um erro `script` (capturar esse erro com `pcall` não faz o script continuar). Cada comando que um script executa é um passo de desfazer.
 
+## Scripts Python
+
+`ccad python <arquivo>` executa um script Python sobre a sessão, com os mesmos argumentos, saída e comandos de um [script Lua](#scripts-lua). O interpretador é o [RustPython](https://rustpython.github.io/), embutido no ConstructCraft: não é preciso instalar nada. O script chama comandos com `ccad.run`, cujos argumentos são um dict, argumentos nomeados ou os dois; os argumentos do script ficam no dict `ccad.args`; o que ele imprime vai para a saída padrão, e o valor que ele deixa na variável global `result` é impresso como JSON.
+
+[`examples/small_house.py`](../examples/small_house.py) é a casa pequena do exemplo Lua, em Python:
+
+```python
+w = ccad.args.get("width", 8)
+d = ccad.args.get("depth", 6)
+corners = [[0, 0], [w, 0], [w, d], [0, d]]
+outer = [ccad.run("wall_create", start=corners[i], end=corners[(i + 1) % 4], height=2.8)["id"] for i in range(4)]
+ccad.run("door_create", wall=outer[0], offset=w / 4)
+…
+result = {"rooms": len(ccad.run("elements_list", category="room"))}
+```
+
+```sh
+ccad --save-as casa.ccad python examples/small_house.py width=10 depth=7
+```
+
+O módulo `ccad` (uma variável global; `import ccad` também funciona):
+
+| | |
+|---|---|
+| `ccad.run(nome, args=None, **kwargs)` | executa um comando e devolve o resultado; gera `ccad.CommandError` (`e.code`, `e.message`) se ele falhar |
+| `ccad.try_run(nome, args=None, **kwargs)` | o mesmo, mas devolve `(resultado, None)` ou `(None, {"code": …, "message": …})` (`try` é palavra reservada do Python) |
+| `ccad.commands()`, `ccad.describe(nome)` | o catálogo, como no Lua |
+| `ccad.args` | os argumentos do script, um dict |
+| `ccad.json.encode(v)`, `ccad.json.decode(s)` | texto JSON de e para valores Python |
+| `ccad.version`, `ccad.api` | a versão do ConstructCraft e a da API de plugins |
+
+Argumentos e resultados são JSON: `None` é `null`, dicts são objetos (com chaves de texto), listas e tuplas são listas, inteiros precisam caber em 64 bits e números reais ser finitos. Um erro de comando que o script não captura faz o script falhar com o código do próprio comando.
+
+**O sandbox.** O interpretador não tem acesso ao computador: sem `open`, sem `os`, `sys`, `io`, `socket` nem `subprocess`; o código Python pode importar `math`, `cmath`, `itertools`, `ccad` e, em plugins, os módulos do próprio plugin, e nada mais (o resto da biblioteca padrão do Python não vem embutido). Cada execução tem 60 segundos; passando deles, o script é interrompido com um erro `script`, e se ele não para (um laço dentro de uma única chamada de biblioteca) ele é abandonado e o comando falha do mesmo jeito. A recursão para em 1000 chamadas (`RecursionError`), e listas ou textos grandes demais geram `MemoryError`; não há outro limite de memória, como há no Lua. Cada comando que um script executa é um passo de desfazer.
+
 ## Grafos de programação visual
 
 Um grafo (`.ccgraph`, JSON) é um conjunto de nós ligados por fios e
@@ -656,7 +691,7 @@ grafo mínimo:
 
 ## Plugins
 
-Um plugin é uma pasta com um manifesto `plugin.toml` e código Lua que acrescenta comandos ao catálogo. Os comandos dele são listados e executados como os nativos, pelo `ccad run`, por scripts, por scripts Lua e por agentes MCP, e se chamam `<id do plugin>__<comando>` (dois sublinhados, que os nomes nativos nunca têm).
+Um plugin é uma pasta com um manifesto `plugin.toml` e código Lua ou [Python](#plugins-em-python) que acrescenta comandos ao catálogo. Os comandos dele são listados e executados como os nativos, pelo `ccad run`, por scripts, por scripts Lua e por agentes MCP, e se chamam `<id do plugin>__<comando>` (dois sublinhados, que os nomes nativos nunca têm).
 
 ```sh
 ccad --plugins examples/plugins commands                # o catálogo, com os comandos dos plugins
@@ -712,6 +747,29 @@ ccad.command {
 - **Essas regras valem para tudo o que um comando executa:** o motor confere cada comando executado enquanto um comando de plugin roda (o escopo dele), também os nós de um grafo que ele roda com `graph_run`; um nó `plugin_data_set` com o id de outro plugin é recusado como um `ccad.run` direto. Os scripts Lua que o usuário roda (`ccad lua`) não têm restrição.
 - **O sandbox** é o dos [scripts Lua](#scripts-lua), com o limite contado por comando; cada plugin tem o seu próprio estado Lua, que guarda as variáveis entre um comando e outro. `require("a.b")` carrega `a/b.lua` da pasta do plugin (uma vez; arquivos fora da pasta são recusados), e `ccad.plugin` tem o `id`, o `name` e a `version` dele. `ccad.run` só funciona enquanto um comando roda, não enquanto o plugin carrega.
 - **As permissões** são concedidas por quem carrega o plugin: `ccad --plugins` concede o que o manifesto pede, já que você indicou a pasta. `files` deixa os comandos dele trabalharem com qualquer arquivo; `tools` (API 2) deixa que executem os programas externos que o usuário escolhe para as ferramentas dele ([Programas externos](#programas-externos)).
+
+### Plugins em Python
+
+Um plugin pode ser escrito em Python: o manifesto aponta um arquivo principal `.py` (`main = "main.py"`), que registra comandos com `ccad.command` e tratadores com `ccad.on`, como chamada ou como decorador. O nome do comando é, por padrão, o da função, e a descrição, a docstring; `params`, `kind` e `title` são os do Lua. `import nome` carrega `nome.py` da pasta do plugin (uma vez).
+
+```python
+import geometry   # geometry.py na pasta do plugin
+
+@ccad.command(kind="edit", title="Paredes da caixa", params={
+    "properties": {"w": {"type": "number"}, "h": {"type": "number"}},
+    "required": ["w", "h"],
+})
+def box_walls(args):
+    """Quatro paredes em volta de uma caixa."""
+    for a, b in geometry.box(args["w"], args["h"]):
+        ccad.run("wall_create", start=list(a), end=list(b))
+
+@ccad.on("model_changed")
+def changed(event):
+    ccad.data.set(None, {"last": event["command"]})
+```
+
+Plugins em Python têm o que a API 2 dá aos plugins Lua (botões, configurações em `ccad.settings`, traduções, dicas de parâmetros, exportadores e importadores, `ccad.data`, eventos, a permissão `files`) e o [sandbox do Python](#scripts-python), com o tempo de cada comando contado como no Lua (5 segundos para um tratador de evento); `ccad.plugin` guarda `id`, `name` e `version`. Cada plugin mantém o seu interpretador, e as suas variáveis, entre um comando e outro. `ccad.file`, programas externos (`tools`), a rede e os catálogos são, por enquanto, só dos plugins Lua: um plugin Python que os pede é recusado.
 
 ### API de plugins 2: botões, configurações, traduções e dados
 

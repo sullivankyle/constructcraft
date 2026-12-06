@@ -116,27 +116,7 @@ impl Command for ElementsCopy {
 
 /// Center of the elements' extents in plan.
 fn center_of(s: &mut Session, ids: &[ElementId]) -> Option<DVec2> {
-    let mut pts: Vec<DVec2> = Vec::new();
-    let geom = s.geometry().clone();
-    let p = s.project();
-    for id in ids {
-        for solid in geom.solids_of(*id) {
-            if let Some((lo, hi)) = solid.bounds() {
-                pts.extend([lo.truncate(), hi.truncate()]);
-            }
-        }
-        let Some(e) = p.element(*id) else { continue };
-        if let Some((a, b)) = cc_core::wall_ops::line_of(e) {
-            pts.extend([a, b]);
-        }
-        if let ElementKind::Room(r) = &e.kind {
-            pts.push(r.position);
-        }
-    }
-    let (lo, hi) = pts
-        .iter()
-        .fold(None, |acc: Option<(DVec2, DVec2)>, q| Some(acc.map_or((*q, *q), |(lo, hi)| (lo.min(*q), hi.max(*q)))))?;
-    Some((lo + hi) * 0.5)
+    extents_of(s, ids).map(|(lo, hi)| (lo + hi) * 0.5)
 }
 
 /// Rotate elements by `angle` degrees (counter-clockwise) about `center`
@@ -529,12 +509,11 @@ impl Command for GroupCreate {
         if members.len() < 2 {
             return Err(EngineError::invalid(t!("msg-group-two")));
         }
-        let name = match self.name.map(|n| n.trim().to_string()) {
-            Some(n) if !n.is_empty() => n,
-            Some(_) => return Err(EngineError::invalid(t!("msg-group-name"))),
+        let name = match self.name {
+            Some(n) => group_name(p, &n, None)?,
             None => (1..)
                 .map(|n| t!("group-default-name", "n" => n))
-                .find(|n| !p.groups.values().any(|g| &g.name == n))
+                .find(|n| p.group_named(n).is_none())
                 .unwrap_or_default(),
         };
         let mut id = cc_core::GroupId(0);
@@ -567,6 +546,257 @@ impl Command for GroupUngroup {
             Ok(())
         })?;
         Ok(json!({"ungrouped": group.members.iter().map(|m| m.0).collect::<Vec<_>>()}))
+    }
+}
+
+/// A group's name as given, trimmed: refused when empty or taken by a group
+/// other than `except`.
+fn group_name(p: &Project, name: &str, except: Option<cc_core::GroupId>) -> Result<String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(EngineError::invalid(t!("msg-group-name")));
+    }
+    match p.group_named(name) {
+        Some(other) if Some(other) != except => Err(EngineError::invalid(t!("msg-group-name-taken", "name" => name))),
+        _ => Ok(name.to_string()),
+    }
+}
+
+/// The group a reference names: its id, or its name.
+pub(crate) fn group_ref(p: &Project, r: &crate::refs::Ref) -> Result<cc_core::GroupId> {
+    let found = match r {
+        crate::refs::Ref::Id(id) => Some(cc_core::GroupId(*id)).filter(|g| p.groups.contains_key(g)),
+        crate::refs::Ref::Name(name) => p.group_named(name),
+    };
+    found.ok_or_else(|| EngineError::not_found(t!("msg-group-missing")))
+}
+
+/// Rename a group. Names are unique and not empty.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GroupRename {
+    /// Group id or name (see `groups_list`).
+    pub group: crate::refs::Ref,
+    /// The new name, unique among the project's groups.
+    pub name: String,
+}
+
+impl Command for GroupRename {
+    const NAME: &'static str = "group_rename";
+    const KIND: CommandKind = CommandKind::Edit;
+    fn run(self, s: &mut Session) -> Result<Value> {
+        let id = group_ref(s.project(), &self.group)?;
+        let name = group_name(s.project(), &self.name, Some(id))?;
+        edit(s, t!("tx-group-rename"), |e| {
+            e.rename_group(id, name.clone());
+            Ok(())
+        })?;
+        Ok(json!({"id": id.0, "name": name}))
+    }
+}
+
+/// Add elements to a group. An element in another group moves into this
+/// one (a group left empty goes); elements already in it are ignored.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GroupAdd {
+    /// Group id or name (see `groups_list`).
+    pub group: crate::refs::Ref,
+    /// The elements to add.
+    pub ids: Vec<u64>,
+}
+
+impl Command for GroupAdd {
+    const NAME: &'static str = "group_add";
+    const KIND: CommandKind = CommandKind::Edit;
+    fn run(self, s: &mut Session) -> Result<Value> {
+        let p = s.project();
+        let id = group_ref(p, &self.group)?;
+        let members = p.groups.get(&id).map(|g| g.members.clone()).unwrap_or_default();
+        let added: std::collections::BTreeSet<ElementId> =
+            refs::elements(p, &self.ids)?.into_iter().filter(|m| !members.contains(m)).collect();
+        if added.is_empty() {
+            return Err(EngineError::invalid(t!("msg-group-nothing-new")));
+        }
+        edit(s, t!("tx-group-add"), |e| {
+            e.add_to_group(id, &added);
+            Ok(())
+        })?;
+        let added: Vec<ElementId> = added.into_iter().collect();
+        Ok(json!({"id": id.0, "added": ids_json(&added)}))
+    }
+}
+
+/// Take elements out of a group; a group left empty is deleted.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GroupRemove {
+    /// Group id or name (see `groups_list`).
+    pub group: crate::refs::Ref,
+    /// The elements to take out, all members of the group.
+    pub ids: Vec<u64>,
+}
+
+impl Command for GroupRemove {
+    const NAME: &'static str = "group_remove";
+    const KIND: CommandKind = CommandKind::Edit;
+    fn run(self, s: &mut Session) -> Result<Value> {
+        let p = s.project();
+        let id = group_ref(p, &self.group)?;
+        let members = p.groups.get(&id).map(|g| g.members.clone()).unwrap_or_default();
+        let removed: std::collections::BTreeSet<ElementId> = refs::elements(p, &self.ids)?.into_iter().collect();
+        if removed.is_empty() || !removed.is_subset(&members) {
+            return Err(EngineError::invalid(t!("msg-group-not-member")));
+        }
+        edit(s, t!("tx-group-remove"), |e| {
+            e.remove_from_group(id, &removed);
+            Ok(())
+        })?;
+        let deleted = !s.project().groups.contains_key(&id);
+        let removed: Vec<ElementId> = removed.into_iter().collect();
+        Ok(json!({"id": id.0, "removed": ids_json(&removed), "group_deleted": deleted}))
+    }
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Delete a group and its elements (pinned elements stay, ungrouped); with
+/// `elements: false`, only the group goes, as `group_ungroup` does.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GroupDelete {
+    /// Group id or name (see `groups_list`).
+    pub group: crate::refs::Ref,
+    /// Delete the group's elements too (default true).
+    #[serde(default = "yes")]
+    pub elements: bool,
+}
+
+impl Command for GroupDelete {
+    const NAME: &'static str = "group_delete";
+    const KIND: CommandKind = CommandKind::Edit;
+    fn run(self, s: &mut Session) -> Result<Value> {
+        let p = s.project();
+        let id = group_ref(p, &self.group)?;
+        let members: Vec<ElementId> =
+            p.groups.get(&id).map(|g| g.members.iter().copied().collect()).unwrap_or_default();
+        let (free, pinned) = if self.elements {
+            // A cap's piles go only with their cap (it would put them back).
+            let owned = super::piles::owned_piles(p, &members);
+            unpinned(p, members.into_iter().filter(|m| !owned.contains(m)).collect())
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        edit(s, t!("tx-group-delete"), |e| {
+            e.remove_group(id);
+            for m in &free {
+                e.remove_element(*m);
+            }
+            Ok(())
+        })?;
+        Ok(json!({"deleted": ids_json(&free), "pinned_skipped": ids_json(&pinned)}))
+    }
+}
+
+/// The plan extents of elements: their solids, wall lines and room points.
+fn extents_of(s: &mut Session, ids: &[ElementId]) -> Option<(DVec2, DVec2)> {
+    let mut pts: Vec<DVec2> = Vec::new();
+    let geom = s.geometry().clone();
+    let p = s.project();
+    for id in ids {
+        for solid in geom.solids_of(*id) {
+            if let Some((lo, hi)) = solid.bounds() {
+                pts.extend([lo.truncate(), hi.truncate()]);
+            }
+        }
+        let Some(e) = p.element(*id) else { continue };
+        if let Some((a, b)) = cc_core::wall_ops::line_of(e) {
+            pts.extend([a, b]);
+        }
+        if let ElementKind::Room(r) = &e.kind {
+            pts.push(r.position);
+        }
+    }
+    pts.iter()
+        .filter(|q| q.is_finite())
+        .fold(None, |acc: Option<(DVec2, DVec2)>, q| Some(acc.map_or((*q, *q), |(lo, hi)| (lo.min(*q), hi.max(*q)))))
+}
+
+/// A group's base point: the low corner of its members' plan extents.
+pub(crate) fn group_base(s: &mut Session, id: cc_core::GroupId) -> Option<DVec2> {
+    let members: Vec<ElementId> = s.project().groups.get(&id)?.members.iter().copied().collect();
+    extents_of(s, &members).map(|(lo, _)| lo)
+}
+
+/// Place a copy of a group's elements as a new group, like a component:
+/// moved by `delta`, or with the group's base point (the low corner of its
+/// plan extents, see `groups_list`) at `position`; on `level` when given
+/// (as `elements_paste` does). The doors and windows of copied walls come
+/// along. The new group is named after the original with a number
+/// ("Kitchen 2") unless `name` is given, and remembers the group it was
+/// placed from (`source` in `groups_list`); the copies are not linked to it.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GroupPlace {
+    /// Group id or name (see `groups_list`).
+    pub group: crate::refs::Ref,
+    /// Displacement `[dx, dy]` of the copy, meters (or give `position`).
+    #[serde(default)]
+    pub delta: Option<Point>,
+    /// Where the copy's base point goes, `[x, y]` in meters (or give `delta`).
+    #[serde(default)]
+    pub position: Option<Point>,
+    /// Level id or name to place the copy on (default: each element's own level).
+    #[serde(default)]
+    pub level: Option<crate::refs::Ref>,
+    /// The new group's name (default: the original's name and a number).
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+impl Command for GroupPlace {
+    const NAME: &'static str = "group_place";
+    const KIND: CommandKind = CommandKind::Edit;
+    fn run(self, s: &mut Session) -> Result<Value> {
+        let id = group_ref(s.project(), &self.group)?;
+        let delta = match (self.delta, self.position) {
+            (Some(d), None) => point(d)?,
+            (None, Some(at)) => {
+                let base = group_base(s, id).ok_or_else(|| EngineError::invalid(t!("msg-group-no-extent")))?;
+                point(at)? - base
+            }
+            _ => return Err(EngineError::invalid(t!("msg-group-place-where"))),
+        };
+        let p = s.project();
+        let level = self.level.as_ref().map(|l| refs::level(p, l)).transpose()?;
+        let Some(group) = p.groups.get(&id) else {
+            return Err(EngineError::not_found(t!("msg-group-missing")));
+        };
+        // Copies of copies point at the original, while it exists.
+        let source = group.source.filter(|g| p.groups.contains_key(g)).unwrap_or(id);
+        let name = match &self.name {
+            Some(n) => group_name(p, n, None)?,
+            None => {
+                let base = p.groups.get(&source).map_or(group.name.as_str(), |g| g.name.as_str()).to_string();
+                (2..).map(|n| format!("{base} {n}")).find(|n| p.group_named(n).is_none()).unwrap_or(base)
+            }
+        };
+        let members: Vec<ElementId> = group.members.iter().copied().collect();
+        let set = p.copy_set(&members);
+        let t = PlanTransform::translate(delta);
+        let mut new_id = cc_core::GroupId(0);
+        let created = edit(s, t!("tx-group-place"), |e| {
+            let created = e.paste_elements(&set, &[t], level);
+            if created.is_empty() {
+                return Err(EngineError::rejected(t!("msg-paste-nothing")));
+            }
+            new_id = e.add_group(name.clone(), created.iter().copied().collect());
+            e.set_group_source(new_id, Some(source));
+            Ok(created)
+        })?;
+        Ok(json!({"id": new_id.0, "name": name, "source": source.0, "created": ids_json(&created)}))
     }
 }
 
@@ -1159,6 +1389,7 @@ impl Command for ElementsTurn {
                             | ElementKind::Window(_)
                             | ElementKind::Niche(_)
                             | ElementKind::SectionReference(_)
+                            | ElementKind::WallOpening(_)
                     )
                 ) && !with_wall(id)
             })
@@ -1177,9 +1408,10 @@ impl Command for ElementsTurn {
                 match &mut el.kind {
                     ElementKind::Component(c) => c.rotation_deg = (c.rotation_deg + 90.0).rem_euclid(360.0),
                     ElementKind::Column(c) => c.rotation_deg = (c.rotation_deg + 90.0).rem_euclid(360.0),
-                    ElementKind::Door(h) | ElementKind::Window(h) | ElementKind::Niche(h) => {
-                        h.flip_facing = !h.flip_facing
-                    }
+                    ElementKind::Door(h)
+                    | ElementKind::Window(h)
+                    | ElementKind::Niche(h)
+                    | ElementKind::WallOpening(h) => h.flip_facing = !h.flip_facing,
                     ElementKind::SectionReference(r) => *r = r.flipped(),
                     _ => {}
                 }
@@ -1349,6 +1581,12 @@ impl Command for WallAttach {
                 Some(ElementKind::Wall(w)) if w.spline.is_some() && target.is_some() => {
                     return Err(EngineError::invalid(format!(
                         "wall {} is a spline wall: its top is not attached to a roof, ceiling or floor yet",
+                        id.0
+                    )));
+                }
+                Some(ElementKind::Wall(w)) if !w.cross_section.is_vertical() && target.is_some() => {
+                    return Err(EngineError::invalid(format!(
+                        "wall {} is a slanted wall: its top is not attached to a roof, ceiling or floor",
                         id.0
                     )));
                 }

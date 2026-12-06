@@ -36,6 +36,11 @@ pub(crate) fn check_takes_profile(p: &Project, e: &Element, wall: &Wall) -> Resu
             "wall {id} is curved: only straight walls take an elevation profile"
         )));
     }
+    if !wall.cross_section.is_vertical() {
+        return Err(EngineError::invalid(format!(
+            "wall {id} is a slanted wall: make it vertical to give it an elevation profile"
+        )));
+    }
     if p.element_type(e.type_id).is_some_and(|t| t.curtain().is_some()) {
         return Err(EngineError::invalid(format!("wall {id} is a curtain wall: it takes no elevation profile")));
     }

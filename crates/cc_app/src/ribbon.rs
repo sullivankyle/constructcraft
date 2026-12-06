@@ -26,6 +26,7 @@ pub fn category_icon(category: Category) -> Icon {
         Category::Door => Icon::Door,
         Category::Window => Icon::Window,
         Category::Niche => Icon::Niche,
+        Category::WallOpening => Icon::WallOpening,
         Category::Floor => Icon::Floor,
         Category::Ceiling => Icon::Ceiling,
         Category::Roof => Icon::Roof,
@@ -48,6 +49,9 @@ pub fn category_icon(category: Category) -> Icon {
         Category::Component => Icon::Component,
         Category::Text | Category::TitleBlock | Category::BarTag | Category::Tag | Category::ViewMark => Icon::Text,
         Category::LevelMark => Icon::LevelMarkPlan,
+        Category::SectionMark => Icon::Section,
+        Category::ElevationMark => Icon::Elevation,
+        Category::CalloutMark => Icon::Callout,
         Category::CadImport => Icon::CadImport,
         Category::DetailLine => Icon::DetailLine,
         Category::DetailComponent => Icon::DetailComponent,
@@ -92,6 +96,7 @@ fn tool_icon(tool: &Tool) -> Icon {
         Tool::AttachTop => Icon::AttachTop,
         Tool::JoinRoof => Icon::RoofJoin,
         Tool::Paste => Icon::Paste,
+        Tool::PlaceGroup { .. } => Icon::Group,
         Tool::Dimension { mode, .. } => dimension_icon(*mode),
         Tool::MatchType => Icon::MatchType,
         Tool::Demolish => Icon::Demolish,
@@ -974,16 +979,10 @@ pub fn ribbon(ui: &mut Ui, state: &mut AppState) {
     let sketch = sketching(state);
     // Measured first: rows wider than the window grow the Ui's rectangle.
     let full_width = ui.available_width();
-    // Quick access toolbar at the top left, where desktop applications keep it.
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 1.0;
-        ui.add_space(2.0);
-        let (mark, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
-        if let Some(logo) = theme::logo(ui.ctx()) {
-            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-            ui.painter().image(logo.id(), mark, uv, egui::Color32::WHITE);
-        }
-        ui.add_space(8.0);
+    // Quick access toolbar at the top left, where desktop applications keep
+    // it, in the window's title row.
+    let title = crate::title_bar::title(state);
+    crate::title_bar::row(ui, &title, |ui| {
         let divider = |ui: &mut Ui| {
             let (div, _) = ui.allocate_exact_size(vec2(9.0, 18.0), Sense::hover());
             ui.painter().vline(div.center().x, div.y_range(), Stroke::new(1.0, PALETTE.border));
@@ -1272,7 +1271,7 @@ fn architecture_tab(ui: &mut Ui, state: &mut AppState) {
     use Category::*;
     let buttons = |list: &[Category]| list.iter().map(|c| place(*c)).collect::<Vec<_>>();
     group(ui, t!("group-build"), |ui| {
-        command_buttons(ui, state, &buttons(&[Wall, Door, Window, Niche]));
+        command_buttons(ui, state, &buttons(&[Wall, Door, Window, Niche, WallOpening]));
         command_button(ui, state, UiCommand::CurtainGrid);
     });
     group(ui, t!("group-horizontal"), |ui| command_buttons(ui, state, &buttons(&[Floor, Ceiling, Roof, Shaft])));
@@ -1518,6 +1517,13 @@ fn modify_tab(ui: &mut Ui, state: &mut AppState) {
             });
         });
     }
+    // The Component tool's: make, load or browse for the component it places.
+    if matches!(state.tool, Tool::Component { .. }) {
+        let caption = actions::t_category(cc_core::Category::Component);
+        group_with(ui, caption, true, None, |ui| {
+            command_buttons(ui, state, &[NewComponent, LoadComponent, ComponentLibrary])
+        });
+    }
     // What edits only the selected categories (and the active sheet), highlighted.
     for (caption, list) in commands::contextual(state) {
         group_with(ui, caption, true, None, |ui| command_buttons(ui, state, &list));
@@ -1527,7 +1533,7 @@ fn modify_tab(ui: &mut Ui, state: &mut AppState) {
 /// Whether `tool` has its own *Modify | Place …* tab, with its drawing
 /// modes, that the ribbon opens while it is active.
 pub fn places(tool: &Tool) -> bool {
-    matches!(tool, Tool::Wall { .. } | Tool::DetailLine)
+    matches!(tool, Tool::Wall { .. } | Tool::DetailLine | Tool::Component { .. })
 }
 
 /// The Modify tab's title: "Modify | Place Wall" while such a tool is
@@ -2251,6 +2257,10 @@ pub fn options_bar(ui: &mut Ui, state: &mut AppState) {
             }
             Tool::Paste => {
                 ui.label(theme::muted(t!("hint-paste")));
+            }
+            Tool::PlaceGroup { group } => {
+                let name = state.project().groups.get(&group).map(|g| g.name.clone()).unwrap_or_default();
+                ui.label(theme::muted(t!("hint-place-group", "name" => name)));
             }
             Tool::MatchType => {
                 ui.label(theme::muted(t!("hint-match-type")));

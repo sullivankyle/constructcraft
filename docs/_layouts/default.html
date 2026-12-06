@@ -19,6 +19,8 @@
   {%- when "/modelagem-de-componentes.html" -%}{%- assign en_url = "/component-modeling.html" -%}{%- assign pt_url = "/modelagem-de-componentes.html" -%}
   {%- when "/api.html" -%}{%- assign en_url = "/api.html" -%}{%- assign pt_url = "/api.pt-BR.html" -%}
   {%- when "/api.pt-BR.html" -%}{%- assign en_url = "/api.html" -%}{%- assign pt_url = "/api.pt-BR.html" -%}
+  {%- when "/privacy.html" -%}{%- assign en_url = "/privacy.html" -%}{%- assign pt_url = "/privacy.pt-BR.html" -%}
+  {%- when "/privacy.pt-BR.html" -%}{%- assign en_url = "/privacy.html" -%}{%- assign pt_url = "/privacy.pt-BR.html" -%}
   {%- else -%}{%- assign en_url = nil -%}{%- assign pt_url = nil -%}
 {%- endcase -%}
 <!doctype html>
@@ -161,7 +163,7 @@
       </div>
     </div>
     <div class="base">
-      <span>© ConstructCraft contributors · GPL-3.0-or-later</span>
+      <span>© ConstructCraft contributors · GPL-3.0-or-later · <a href="{% if pt %}{{ '/privacy.pt-BR.html' | relative_url }}{% else %}{{ '/privacy.html' | relative_url }}{% endif %}">{% if pt %}Política de Privacidade{% else %}Privacy Policy{% endif %}</a></span>
       <span>constructcraft.net · 3dcrafthouse · marketplace</span>
     </div>
   </div>

@@ -3,8 +3,12 @@
 //! mark, the diameter in millimeters, the spacing in centimeters (sets
 //! without one leave it out) and the length of one bar in centimeters
 //! (`C=var` when the set's bars differ). A `multiplier` writes `2x` first,
-//! for sets repeated on both faces. The text is derived each time
-//! (`cc_views::bar_tags`), from the set's bars and marks.
+//! for sets repeated on both faces. A set of several marks writes its first
+//! and `+`, or with `marks: all` every mark, runs of consecutive numbers
+//! joined (`N25, N35–N48`). A `prefix` and a `suffix` of the user's frame
+//! the text (`INF`, `SUP`, `x`…), to tell apart sets that would read alike.
+//! The text is derived each time (`cc_views::bar_tags`), from the set's bars
+//! and marks.
 //!
 //! Like text notes, a tag lives in one view (`view`); it goes with that view
 //! and with its set.
@@ -15,6 +19,8 @@ use serde::{Deserialize, Serialize};
 
 /// Largest multiplier.
 pub const MAX_MULTIPLIER: u32 = 100;
+/// Longest prefix or suffix, characters.
+pub const MAX_AFFIX: usize = 32;
 /// Text size of the default type, paper millimeters.
 pub const DEFAULT_TEXT_SIZE: f64 = 2.5;
 /// Farthest a tag's points go from the origin, meters.
@@ -41,6 +47,23 @@ fn one() -> u32 {
     1
 }
 
+/// The marks a tag of a set with several marks writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TagMarks {
+    /// The first mark and `+` (`N35+`).
+    #[default]
+    First,
+    /// Every mark, in natural order, runs of consecutive numbers joined (`N35–N48`).
+    All,
+}
+
+impl TagMarks {
+    fn is_first(&self) -> bool {
+        *self == TagMarks::First
+    }
+}
+
 /// A bar tag in a view.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BarTag {
@@ -61,11 +84,36 @@ pub struct BarTag {
     pub multiplier: u32,
     #[serde(default)]
     pub parts: BarTagParts,
+    /// Which marks a set of several marks writes.
+    #[serde(default, skip_serializing_if = "TagMarks::is_first")]
+    pub marks: TagMarks,
+    /// Text written before the rest (`INF`), with a space.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub prefix: String,
+    /// Text written after the rest (`SUP`), with a space.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub suffix: String,
+}
+
+/// An affix cut to its longest, on one line.
+fn clean_affix(text: &str) -> String {
+    text.chars().map(|c| if c.is_control() { ' ' } else { c }).take(MAX_AFFIX).collect::<String>().trim().to_string()
 }
 
 impl BarTag {
     pub fn new(view: ViewId, set: ElementId, position: DVec2) -> Self {
-        Self { view, set, position, leader: None, rotation_deg: 0.0, multiplier: 1, parts: BarTagParts::default() }
+        Self {
+            view,
+            set,
+            position,
+            leader: None,
+            rotation_deg: 0.0,
+            multiplier: 1,
+            parts: BarTagParts::default(),
+            marks: TagMarks::First,
+            prefix: String::new(),
+            suffix: String::new(),
+        }
     }
 
     /// Whether its points are finite (a tag without one is dropped).
@@ -93,6 +141,13 @@ impl BarTag {
             self.multiplier = self.multiplier.clamp(1, MAX_MULTIPLIER);
             n += 1;
         }
+        for affix in [&mut self.prefix, &mut self.suffix] {
+            let clean = clean_affix(affix);
+            if clean != *affix {
+                *affix = clean;
+                n += 1;
+            }
+        }
         n
     }
 
@@ -109,6 +164,11 @@ impl BarTag {
         }
         if !(1..=MAX_MULTIPLIER).contains(&self.multiplier) {
             return Some(format!("multiplier must be between 1 and {MAX_MULTIPLIER}"));
+        }
+        for (name, affix) in [("prefix", &self.prefix), ("suffix", &self.suffix)] {
+            if affix.chars().count() > MAX_AFFIX || affix.chars().any(char::is_control) {
+                return Some(format!("{name} must be one line of at most {MAX_AFFIX} characters"));
+            }
         }
         None
     }
@@ -146,9 +206,24 @@ mod tests {
     }
 
     #[test]
+    fn affixes_are_kept_short_and_on_one_line() {
+        let mut t = BarTag {
+            prefix: "INF\nx".into(),
+            suffix: "S".repeat(40),
+            ..BarTag::new(ViewId(1), ElementId(2), DVec2::ZERO)
+        };
+        assert!(t.check().is_some());
+        assert_eq!(t.repair(), 2);
+        assert_eq!(t.prefix, "INF x");
+        assert_eq!(t.suffix.chars().count(), MAX_AFFIX);
+        assert_eq!(t.check(), None);
+    }
+
+    #[test]
     fn older_tags_show_every_part() {
         let t: BarTag = ron::from_str("(view: (3), set: (4), position: (1.0, 2.0))").unwrap();
         assert_eq!(t, BarTag::new(ViewId(3), ElementId(4), DVec2::new(1.0, 2.0)));
         assert!(t.parts.count && t.parts.length);
+        assert_eq!((t.marks, t.prefix.as_str(), t.suffix.as_str()), (TagMarks::First, "", ""));
     }
 }

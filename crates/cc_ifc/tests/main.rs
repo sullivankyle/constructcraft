@@ -17,6 +17,7 @@ mod pipe_fittings;
 mod rebar;
 mod roof_joins;
 mod round_trip;
+mod slanted_walls;
 mod spline_walls;
 mod tank;
 mod wall_profiles;

@@ -8,9 +8,14 @@
 //! follow its arc: each carries the bulge of its own part of the arc, nodes
 //! where other members connect lie on the arc, and its length is the arc's;
 //! [`AnalyticalModel::split_arcs`] turns them into straight members for
-//! programs that only take those. A column whose top only beams frame into,
-//! within their depth, ends on the highest beam's axis, so no piece of column
-//! is left standing above the joint.
+//! programs that only take those. An arc beam framed into (or running over)
+//! a column whose axis is off its arc keeps its arc: it ends at the point of
+//! the arc nearest the axis, and a rigid link ([`MemberKind::Link`]) joins
+//! that point to the column's node. The axis of an annular-sector column is
+//! its section's centroid, off its insertion point (the middle of the
+//! section's box); other columns stand on their insertion point. A column whose top only beams
+//! frame into, within their depth, ends on the highest beam's axis, so no
+//! piece of column is left standing above the joint.
 
 use crate::{BeamEnd, ModelGeometry};
 use cc_core::arc::Arc;
@@ -23,10 +28,18 @@ const TOL: f64 = 0.01;
 /// How far a beam end may lie from another beam's axis, beyond its half width, and still end on it.
 const REACH: f64 = 0.05;
 
+/// Points closer than this are one node when one of them is the arc end of
+/// a rigid link, which may be shorter than [`TOL`].
+const EXACT: f64 = 1e-6;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemberKind {
     Column,
     Beam,
+    /// A rigid link: the eccentricity between the end of an arc beam, on
+    /// its arc, and the axis of the column it frames into. Its element is
+    /// the beam's.
+    Link,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -142,16 +155,20 @@ struct Line {
     curve: Option<Arc>,
     /// The plan arc from `a` to `b` along `curve` (kept in step by [`Line::set_end`]).
     arc: Option<Arc>,
+    /// The column node each end of an arc beam is linked to, when the end
+    /// stays on the arc off the column's axis.
+    links: [Option<DVec3>; 2],
 }
 
 impl Line {
-    /// Move an end (`b` when `end`) and fit the arc to the new ends.
+    /// Move an end (`b` when `end`), drop its link and fit the arc to the new ends.
     fn set_end(&mut self, end: bool, q: DVec3) {
         if end {
             self.b = q;
         } else {
             self.a = q;
         }
+        self.links[end as usize] = None;
         self.fit_arc();
     }
 
@@ -197,6 +214,25 @@ impl Line {
             }
             None => project_on(self.a, self.b, p),
         }
+    }
+}
+
+/// The analytical axis of a column in plan: for an annular sector, its
+/// section's centroid, placed as the column places its section; else the
+/// insertion point, where models place other shapes on purpose (a truss's
+/// channel posts on its panel points).
+fn column_axis(project: &Project, type_id: cc_core::ElementTypeId, c: &cc_core::Column) -> DVec2 {
+    let centroid = project
+        .element_type(type_id)
+        .filter(|t| project.type_sector(&t.data).is_some())
+        .and_then(|t| project.type_section_centroid(&t.data));
+    match centroid.filter(|o| o.length() > 1e-9) {
+        Some(o) => {
+            let rot =
+                if c.rotation_deg.is_finite() { DVec2::from_angle(c.rotation_deg.to_radians()) } else { DVec2::X };
+            c.position + rot.rotate(o)
+        }
+        None => c.position,
     }
 }
 
@@ -276,7 +312,8 @@ pub fn analytical_model(project: &Project, geom: &ModelGeometry) -> AnalyticalMo
             continue;
         }
         let (base, top) = project.column_span(e, c);
-        let (a, b) = (c.position.extend(base), c.position.extend(top));
+        let axis = column_axis(project, e.type_id, c);
+        let (a, b) = (axis.extend(base), axis.extend(top));
         if a.is_finite() && b.is_finite() && top - base > TOL {
             lines.push(Line {
                 element: e.id,
@@ -289,13 +326,14 @@ pub fn analytical_model(project: &Project, geom: &ModelGeometry) -> AnalyticalMo
                 framed: [None; 2],
                 curve: None,
                 arc: None,
+                links: [None; 2],
             });
-            column_axes.push((e.id, c.position));
+            column_axes.push((e.id, axis));
             let outline = project
                 .element_type(e.type_id)
                 .map(|t| crate::build::column_outline(project, &t.data, c.position, c.rotation_deg))
                 .unwrap_or_default();
-            footprints.push((c.position, crate::polygon::convex_hull(&outline), (base, top)));
+            footprints.push((axis, crate::polygon::convex_hull(&outline), (base, top)));
         }
     }
     let first_beam = lines.len();
@@ -305,15 +343,22 @@ pub fn analytical_model(project: &Project, geom: &ModelGeometry) -> AnalyticalMo
             let (z0, z1) = g.z_at(u);
             g.world(u, 0.0).extend((z0 + z1) * 0.5)
         };
+        // An end on a column's axis `q`: there for a straight beam; for an
+        // arc beam, the point of its arc nearest the axis, linked to it.
+        let onto_axis = |q: DVec3| -> (DVec3, Option<DVec3>) {
+            let Some(curve) = g.arc else { return (q, None) };
+            let p = curve.point(curve.locate(q.truncate()).0);
+            if p.is_finite() && p.distance(q.truncate()) > 1e-9 { (p.extend(q.z), Some(q)) } else { (q, None) }
+        };
         let end_point = |end: BeamEnd, u: f64| match end {
             // Onto the column's axis, at the beam's height there.
             BeamEnd::Column(c) => match column_axes.iter().find(|(id, _)| *id == c) {
                 Some((_, axis)) => {
                     let uc = g.locate(*axis);
                     let (z0, z1) = g.z_at(uc);
-                    axis.extend((z0 + z1) * 0.5)
+                    onto_axis(axis.extend((z0 + z1) * 0.5))
                 }
-                None => at(u),
+                None => (at(u), None),
             },
             // An end that runs on over (or under) a column it does not frame
             // into, as a truss's chord over its end vertical: on that column's axis.
@@ -331,10 +376,10 @@ pub fn analytical_model(project: &Project, geom: &ModelGeometry) -> AnalyticalMo
                         axis.extend((z0 + z1) * 0.5)
                     })
                     .min_by(|a, b| a.distance(p).total_cmp(&b.distance(p)))
-                    .unwrap_or(p)
+                    .map_or((p, None), onto_axis)
             }
         };
-        let (a, b) = (end_point(g.start, 0.0), end_point(g.end, g.length));
+        let ((a, link_a), (b, link_b)) = (end_point(g.start, 0.0), end_point(g.end, g.length));
         if a.is_finite() && b.is_finite() && a.distance(b) > TOL {
             let (z0, z1) = g.z_at(0.0);
             let half_depth = (z1 - z0) * 0.5;
@@ -350,6 +395,7 @@ pub fn analytical_model(project: &Project, geom: &ModelGeometry) -> AnalyticalMo
                 framed: [column(g.start), column(g.end)],
                 curve: g.arc,
                 arc: None,
+                links: [link_a, link_b],
             };
             line.fit_arc();
             lines.push(line);
@@ -372,7 +418,12 @@ pub fn analytical_model(project: &Project, geom: &ModelGeometry) -> AnalyticalMo
                 })
                 .min_by(|x, y| x.1.total_cmp(&y.1));
             if let Some((q, _)) = host {
-                lines[i].set_end(end, q);
+                // An end linked to a column node stays when the other beam
+                // meets it there or at the column node.
+                let stays = lines[i].links[end as usize].is_some_and(|t| q.distance(t) < TOL || q.distance(p) < TOL);
+                if !stays {
+                    lines[i].set_end(end, q);
+                }
             }
         }
     }
@@ -406,10 +457,16 @@ pub fn analytical_model(project: &Project, geom: &ModelGeometry) -> AnalyticalMo
 
     trim_column_tops(&mut lines, first_beam);
 
-    // Shared nodes.
+    // Shared nodes. The arc end of a link is a node of its own unless a point
+    // is there exactly: the link may be shorter than `TOL`.
     let mut nodes: Vec<Node> = Vec::new();
-    let mut node_at = |p: DVec3, support: Option<BaseSupport>| -> usize {
-        if let Some(n) = nodes.iter_mut().find(|n| n.position.distance(p) < TOL) {
+    let mut linked: Vec<bool> = Vec::new();
+    let mut node_at = |p: DVec3, support: Option<BaseSupport>, link_end: bool| -> usize {
+        let found = nodes
+            .iter_mut()
+            .zip(&linked)
+            .find(|(n, l)| n.position.distance(p) < if link_end || **l { EXACT } else { TOL });
+        if let Some((n, _)) = found {
             // Two column bases on one node: the stiffer support holds.
             n.support = match (n.support, support) {
                 (Some(BaseSupport::Fixed), _) | (_, Some(BaseSupport::Fixed)) => Some(BaseSupport::Fixed),
@@ -419,16 +476,25 @@ pub fn analytical_model(project: &Project, geom: &ModelGeometry) -> AnalyticalMo
         }
         let id = nodes.len();
         nodes.push(Node { id, position: p, support });
+        linked.push(link_end);
         id
     };
-    let ends: Vec<(usize, usize)> = lines.iter().map(|l| (node_at(l.a, l.support), node_at(l.b, None))).collect();
+    let ends: Vec<(usize, usize)> = lines
+        .iter()
+        .map(|l| (node_at(l.a, l.support, l.links[0].is_some()), node_at(l.b, None, l.links[1].is_some())))
+        .collect();
+    let link_nodes: Vec<[Option<usize>; 2]> =
+        lines.iter().map(|l| l.links.map(|t| t.map(|t| node_at(t, None, false)))).collect();
 
     // Split each line at the nodes lying on it.
     let mut members = Vec::new();
     for (l, &(s, e)) in lines.iter().zip(&ends) {
+        // The arc ends of links split nothing: they lie off the column axes.
         let mut on: Vec<(f64, usize)> = nodes
             .iter()
-            .filter(|n| n.id != s && n.id != e)
+            .zip(&linked)
+            .filter(|(n, l)| !**l && n.id != s && n.id != e)
+            .map(|(n, _)| n)
             .filter_map(|n| {
                 let (t, d) = l.project(n.position);
                 (d < TOL && t > 1e-9 && t < 1.0 - 1e-9).then_some((t, n.id))
@@ -442,6 +508,19 @@ pub fn analytical_model(project: &Project, geom: &ModelGeometry) -> AnalyticalMo
                 // Each part of an arc keeps the bulge of its own part of the arc.
                 let bulge = l.arc.map_or(0.0, |arc| arc.bulge_between(arc.length() * t0, arc.length() * t1));
                 members.push(Member { id: members.len(), element: l.element, kind: l.kind, start, end, bulge });
+            }
+        }
+    }
+    // The rigid links, from the arc's end to the column node (once where two
+    // beams meet).
+    let mut joined: Vec<(usize, usize)> = Vec::new();
+    for ((l, &(s, e)), targets) in lines.iter().zip(&ends).zip(&link_nodes) {
+        for (start, target) in [s, e].into_iter().zip(targets) {
+            let Some(end) = *target else { continue };
+            if start != end && !joined.contains(&(start, end)) {
+                joined.push((start, end));
+                let kind = MemberKind::Link;
+                members.push(Member { id: members.len(), element: l.element, kind, start, end, bulge: 0.0 });
             }
         }
     }

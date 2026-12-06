@@ -30,6 +30,68 @@ pub struct Mass {
     /// when the outline is edited without them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sketch: Option<crate::sketch::Sketch>,
+    /// What floor plans write on the mass.
+    #[serde(default, skip_serializing_if = "MassLabel::is_default")]
+    pub plan_label: MassLabel,
+}
+
+/// What a floor plan writes on a mass, at the middle of its mass floor on the plan's level (of its
+/// base when it has none there).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MassLabel {
+    /// The area of the mass floor (m²).
+    #[default]
+    Area,
+    /// The volume of the whole mass (m³).
+    Volume,
+    /// The area, and the volume under it.
+    AreaAndVolume,
+    /// Nothing.
+    None,
+}
+
+impl MassLabel {
+    pub const ALL: [MassLabel; 4] = [MassLabel::Area, MassLabel::Volume, MassLabel::AreaAndVolume, MassLabel::None];
+
+    fn is_default(&self) -> bool {
+        *self == MassLabel::default()
+    }
+
+    /// Its name in commands and files.
+    pub fn name(self) -> &'static str {
+        match self {
+            MassLabel::Area => "area",
+            MassLabel::Volume => "volume",
+            MassLabel::AreaAndVolume => "area_and_volume",
+            MassLabel::None => "none",
+        }
+    }
+
+    /// The label named `name` (see [`MassLabel::name`]).
+    pub fn from_name(name: &str) -> Option<MassLabel> {
+        MassLabel::ALL.into_iter().find(|l| l.name() == name)
+    }
+
+    /// The interface text key.
+    pub fn key(self) -> &'static str {
+        match self {
+            MassLabel::Area => "mass-label-area",
+            MassLabel::Volume => "mass-label-volume",
+            MassLabel::AreaAndVolume => "mass-label-area-volume",
+            MassLabel::None => "mass-label-none",
+        }
+    }
+
+    /// Writes the area.
+    pub fn area(self) -> bool {
+        matches!(self, MassLabel::Area | MassLabel::AreaAndVolume)
+    }
+
+    /// Writes the volume.
+    pub fn volume(self) -> bool {
+        matches!(self, MassLabel::Volume | MassLabel::AreaAndVolume)
+    }
 }
 
 impl Mass {
@@ -166,6 +228,7 @@ mod tests {
             top: None,
             floors: Vec::new(),
             sketch: None,
+            plan_label: MassLabel::Area,
         };
         assert!(m.is_valid());
         assert!((area(&m.section(0.5)) - 60.0).abs() < 1e-9);
@@ -194,6 +257,7 @@ mod tests {
             top: None,
             floors: Vec::new(),
             sketch: None,
+            plan_label: MassLabel::Area,
         };
         assert_eq!(m.pushed(MassFace::Top, 3.0).map(|m| m.height), Some(12.0));
         let b = m.pushed(MassFace::Bottom, 1.0).unwrap();

@@ -18,7 +18,10 @@ use std::path::PathBuf;
 /// `materials` with their mechanical properties, a section's `shape` and
 /// profile `material`, the `axes` of the section properties and every unit;
 /// a column top that only beams frame into ends on their axis.
-const FORMAT: u32 = 4;
+/// Version 5: an arc beam framed off its arc into a column keeps its arc and
+/// a rigid `link` member joins its end to the column node; an annular-sector
+/// column's node is its section's centroid.
+const FORMAT: u32 = 5;
 
 /// Most straight members `arc_segments` may split an arc member into.
 const MAX_ARC_SEGMENTS: u32 = 360;
@@ -30,7 +33,8 @@ const AXES: &str = "Global axes: x east, y north, z up. Restraints are [ux, uy, 
 /// The analytical model as JSON: nodes (`id`, `x`, `y`, `z` in meters,
 /// `support` at column bases, with its `base_support` and `restraint`) and members (`element`, `kind`, `start` and
 /// `end` nodes, `length`, `type`, `section` and `material`, and `arc` for a
-/// curved member). A section is
+/// curved member; a rigid `link` has `rigid` and a null `type`, `section` and
+/// `material`). A section is
 /// the `profile`'s name (null for a type drawn from its own section), the
 /// type's `width` and `height` (m, the profile's box), its `area` (m²), second moments `ix`, `iy` and torsion constant `j` (m⁴), and
 /// a column's `rotation` (degrees). An arc is the member's plan arc from its
@@ -67,6 +71,22 @@ fn model_json(s: &mut Session, arc_segments: Option<u32>) -> Result<Value> {
         .filter_map(|m| {
             let (a, b) = model.line(m)?;
             let e = p.element(m.element)?;
+            if m.kind == MemberKind::Link {
+                // A rigid link has no section or material of its own.
+                return Some(json!({
+                    "id": m.id,
+                    "element": m.element.0,
+                    "uid": e.uid.to_string(),
+                    "kind": "link",
+                    "rigid": true,
+                    "start": m.start,
+                    "end": m.end,
+                    "length": model.length(m)?,
+                    "type": null,
+                    "section": null,
+                    "material": null,
+                }));
+            }
             let ty = p.element_type(e.type_id)?;
             let section = match super::profiles::section(p, &ty.data) {
                 Some(sec) => {
@@ -104,6 +124,7 @@ fn model_json(s: &mut Session, arc_segments: Option<u32>) -> Result<Value> {
             let kind = match m.kind {
                 MemberKind::Column => "column",
                 MemberKind::Beam => "beam",
+                MemberKind::Link => "link",
             };
             let mut out = json!({
                 "id": m.id,
@@ -182,7 +203,11 @@ fn material_json(p: &cc_core::Project, name: &str) -> Value {
 /// `section`: the profile's name, `shape` and `material`, `width` and `height` (m), `area` (m²), `ix`, `iy` and `j` (m⁴),
 /// about the section axes the document's `axes` describes.
 /// The members of an arc beam follow its arc: each has an `arc` (`bulge`,
-/// `center`, `radius`, `sweep` in degrees) and the arc's `length`.
+/// `center`, `radius`, `sweep` in degrees) and the arc's `length`. An arc
+/// beam framed into a column whose axis is off its arc ends on the arc
+/// nearest the axis, and a member of `kind` `link` (`rigid`, no section)
+/// joins that end to the column's node. An annular-sector column's node is
+/// its section's centroid (off its insertion point, the middle of its box).
 /// `materials` lists the members' materials with their `modulus`,
 /// `shear_modulus`, `poisson`, `density` and strengths (SI units, null where unknown).
 #[derive(Debug, Deserialize, Serialize, JsonSchema, Default)]

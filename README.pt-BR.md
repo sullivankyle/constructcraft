@@ -17,6 +17,10 @@ Um único modelo paramétrico é a fonte da verdade. Plantas, forros, cortes, el
 
 ## Baixar
 
+<a href="https://apps.microsoft.com/detail/9N1CS68Z2KXH?hl=pt-br&gl=BR"><img src="https://get.microsoft.com/images/pt-br%20dark.svg" alt="Baixe na Microsoft" width="200"></a>
+
+No Windows, a Microsoft Store instala o ConstructCraft e o mantém atualizado, e o `ccad` funciona em qualquer terminal. Os arquivos abaixo são a mesma versão fora da Store.
+
 Grátis e sem cadastro. Cada link baixa a versão mais recente:
 
 | Sistema | Baixar | Instalar |
@@ -33,7 +37,7 @@ Os dois pacotes para Linux trazem o atalho e o ícone; o `.deb` também registra
 
 A página da [última versão](https://github.com/francisreboucas/constructcraft/releases/latest) tem todos os arquivos, também o `.zip` portátil para Windows, os arquivos compactados `.tar.gz` (o do macOS traz o `ccad`) e um `SHA256SUMS.txt` para conferi-los. As [versões anteriores](https://github.com/francisreboucas/constructcraft/releases) continuam lá.
 
-**Primeira abertura.** O instalador e os executáveis do Windows são assinados digitalmente (veja a [política de assinatura de código](#política-de-assinatura-de-código)); enquanto o certificado ganha reputação, o SmartScreen ainda pode avisar: escolha *Mais informações → Executar assim mesmo*. As compilações do macOS ainda não são assinadas. No macOS, o Gatekeeper bloqueia a primeira abertura: clique com o botão direito (Control-clique) no aplicativo e escolha *Abrir* ou, no macOS 15 e posteriores, tente abrir uma vez e clique em *Abrir Mesmo Assim* em *Ajustes do Sistema → Privacidade e Segurança*.
+**Primeira abertura.** O instalador e os executáveis do Windows ainda não são assinados digitalmente: a assinatura pelo SignPath está sendo configurada (veja a [política de assinatura de código](#política-de-assinatura-de-código)). Até lá, e enquanto o certificado ganha reputação, o SmartScreen pode avisar: escolha *Mais informações → Executar assim mesmo*. As compilações do macOS ainda não são assinadas. No macOS, o Gatekeeper bloqueia a primeira abertura: clique com o botão direito (Control-clique) no aplicativo e escolha *Abrir* ou, no macOS 15 e posteriores, tente abrir uma vez e clique em *Abrir Mesmo Assim* em *Ajustes do Sistema → Privacidade e Segurança*.
 
 ## Familiar por design
 
@@ -252,7 +256,7 @@ Ou escaneie o QR code:
 
 Assinatura de código gratuita fornecida por [SignPath.io](https://about.signpath.io), certificado da [SignPath Foundation](https://signpath.org).
 
-Os arquivos do Windows de cada [versão](https://github.com/francisreboucas/constructcraft/releases) (`constructcraft.exe`, `ccad.exe`, o `.zip` portátil e o instalador `.msi`) são compilados a partir deste repositório pelo [workflow de release](.github/workflows/release.yml) em runners hospedados pelo GitHub e assinados pelo SignPath; nada compilado em outro lugar é assinado.
+Os arquivos do Windows de cada [versão](https://github.com/francisreboucas/constructcraft/releases) (`constructcraft.exe`, `ccad.exe`, o `.zip` portátil e o instalador `.msi`) são compilados a partir deste repositório pelo [workflow de release](.github/workflows/release.yml) em runners hospedados pelo GitHub e, quando a SignPath Foundation emitir o certificado, assinados pelo SignPath; nada compilado em outro lugar é assinado.
 
 - Committers e revisores: os [membros deste repositório](https://github.com/francisreboucas/constructcraft/graphs/contributors); mudanças de colaboradores externos são revisadas antes do merge.
 - Aprovadores: [Francis Rebouças](https://github.com/francisreboucas) aprova cada pedido de assinatura.

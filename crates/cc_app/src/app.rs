@@ -48,16 +48,6 @@ fn set_title(ctx: &egui::Context, last: &mut String, title: String) {
     }
 }
 
-/// The window title of an open project: the name of its file (`casa.ccad`),
-/// or, not saved yet, the project's name; ` *` when it has unsaved changes.
-/// The project's name alone stayed "New Project" in files saved under
-/// another name (#498).
-fn window_title(path: Option<&std::path::Path>, name: &str, dirty: bool) -> String {
-    let file = path.and_then(|p| p.file_name()).map(|f| f.to_string_lossy().into_owned());
-    let dirty = if dirty { " *" } else { "" };
-    format!("ConstructCraft — {}{dirty}", file.as_deref().unwrap_or(name))
-}
-
 impl ConstructApp {
     /// Create the app; see [`Args`] for the startup options.
     pub fn new(cc: &eframe::CreationContext<'_>, args: Args) -> Self {
@@ -337,7 +327,9 @@ pub(crate) fn shortcuts(ctx: &egui::Context, state: &mut AppState) {
             crate::sketch_mode::escape(state);
         }
         if let Some(s) = state.sketch.as_mut() {
-            if delete {
+            // Backspace deletes too while no curve is being drawn: a Mac
+            // keyboard has no Delete key (issue #581).
+            if delete || (backspace && s.picks.is_empty()) {
                 s.delete_selected();
             }
             // Lengths typed after the first point (issue #179).
@@ -360,7 +352,7 @@ pub(crate) fn shortcuts(ctx: &egui::Context, state: &mut AppState) {
         if escape {
             crate::component_env::escape(state);
         }
-        if delete {
+        if delete || backspace {
             crate::component_env::delete_pick(state);
         }
         return;
@@ -376,7 +368,20 @@ pub(crate) fn shortcuts(ctx: &egui::Context, state: &mut AppState) {
     if delete || backspace || ctx.input(|i| i.pointer.any_pressed()) {
         state.key_buffer.fresh = false;
     }
-    if delete {
+    // The tools that take a typed length, and the detail line being drawn (issue #159).
+    let typing_length = state.typing_segment() || crate::detail_ui::typing(state);
+    let two_lengths = state.typing_two_lengths();
+    // Backspace edits a typed length, or else steps a chain back one segment,
+    // or else, in the Select tool, deletes like Delete: a Mac keyboard has no
+    // Delete key (issue #581).
+    let backspace_deletes = backspace
+        && if typing_length && !crate::detail_ui::typed_target(state).is_empty() {
+            crate::detail_ui::typed_target(state).pop();
+            false
+        } else {
+            !crate::tools::chain_back(state) && state.tool == Tool::Select && state.interaction.points.is_empty()
+        };
+    if delete || backspace_deletes {
         match state.sheet_selection {
             Some((sheet, index)) if state.active_view == Some(sheet) => actions::remove_viewport(state, sheet, index),
             _ if state.selection.is_empty() && state.section_selection.is_some() => {
@@ -388,17 +393,6 @@ pub(crate) fn shortcuts(ctx: &egui::Context, state: &mut AppState) {
                 }
             }
             _ => state.delete_selection(),
-        }
-    }
-    // The tools that take a typed length, and the detail line being drawn (issue #159).
-    let typing_length = state.typing_segment() || crate::detail_ui::typing(state);
-    let two_lengths = state.typing_two_lengths();
-    // Backspace edits a typed length, or else steps a chain back one segment.
-    if backspace {
-        if typing_length && !crate::detail_ui::typed_target(state).is_empty() {
-            crate::detail_ui::typed_target(state).pop();
-        } else {
-            crate::tools::chain_back(state);
         }
     }
     for event in &events {
@@ -603,11 +597,7 @@ impl ConstructApp {
         self.handle_close(&ctx);
         self.sync_dock();
 
-        let title = self.state.project_open.then(|| {
-            let doc = &self.state.session.doc;
-            window_title(doc.path.as_deref(), &self.state.project().info.name, doc.is_dirty())
-        });
-        set_title(&ctx, &mut self.title, title.unwrap_or_else(|| "ConstructCraft".to_string()));
+        set_title(&ctx, &mut self.title, crate::title_bar::title(&self.state));
 
         if self.state.show_home {
             crate::home::show(ui, &mut self.state);
@@ -709,6 +699,8 @@ impl ConstructApp {
     /// next (one more frame when that changed), and Tab presses no canvas
     /// took dropped rather than kept for a later frame.
     fn end_frame(&mut self, ctx: &egui::Context) {
+        // Last, so the window edges stay above every other widget.
+        crate::title_bar::resize_edges(ctx);
         self.state.interaction.tab.steps = 0;
         if self.state.hint.end_frame() {
             ctx.request_repaint();
@@ -873,6 +865,7 @@ mod tests {
     /// #498: the title names the open file, not the project's name.
     #[test]
     fn the_window_title_names_the_open_file() {
+        use crate::title_bar::window_title;
         let path = std::path::Path::new("projetos/casa.ccad");
         assert_eq!(window_title(Some(path), "Novo projeto", false), "ConstructCraft — casa.ccad");
         assert_eq!(window_title(Some(path), "Novo projeto", true), "ConstructCraft — casa.ccad *");

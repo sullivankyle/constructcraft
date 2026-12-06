@@ -59,7 +59,7 @@ fn a_quarter_ring_beam_exports_the_arc_length() {
     let path = scratch("quarter.analytical.json");
     run(&mut s, "analytical_export", json!({"path": path}));
     let m: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(m["version"], json!(4));
+    assert_eq!(m["version"], json!(5));
     let members = members_of(&m, ring);
     assert_eq!(members.len(), 1, "{m}");
     let member = &members[0];
@@ -153,4 +153,132 @@ fn straight_beams_are_unchanged() {
     assert_eq!(members.len(), 1);
     assert!(close(members[0]["length"].as_f64().unwrap(), 6.0));
     assert!(m["members"].as_array().unwrap().iter().all(|x| x.get("arc").is_none()), "{m}");
+}
+
+/// The ring of issue #572: centre line radius, and the annular sector of its columns.
+const RING: f64 = 2.30;
+const SECTOR: (f64, f64, f64) = (2.15, 2.45, 20.0);
+
+/// The centroid's distance from the ring's center of an annular sector
+/// between `r` and `big_r` opening `alpha` radians.
+fn sector_centroid(r: f64, big_r: f64, alpha: f64) -> f64 {
+    let half = alpha / 2.0;
+    2.0 / 3.0 * (big_r.powi(3) - r.powi(3)) / (big_r.powi(2) - r.powi(2)) * half.sin() / half
+}
+
+/// An annular sector column at angle `deg` around the origin, its insertion
+/// point (the middle of the section's box) on the ring's radius through it
+/// and its outer face outwards; the column's id.
+fn sector_column_at(s: &mut Session, ty: u64, deg: f64) -> u64 {
+    let (r_in, r_out, sweep) = SECTOR;
+    let box_mid = (r_in * (sweep / 2.0).to_radians().cos() + r_out) / 2.0;
+    let dir = [deg.to_radians().cos(), deg.to_radians().sin()];
+    let at = [dir[0] * box_mid, dir[1] * box_mid];
+    let c = run(s, "column_create", json!({"position": at, "type": ty, "rotation": deg - 90.0, "height": 3.0}));
+    c["id"].as_u64().unwrap()
+}
+
+fn sector_type(s: &mut Session) -> u64 {
+    let (r_in, r_out, sweep) = SECTOR;
+    let params = json!({"r_in": r_in, "r_out": r_out, "sweep": sweep});
+    run(
+        s,
+        "profile_create",
+        json!({"name": "Setor", "material": "concrete", "shape": "annular_sector", "params": params}),
+    );
+    run(s, "profile_type_create", json!({"profile": "Setor", "category": "column"}))["id"].as_u64().unwrap()
+}
+
+/// The members of `kind`.
+fn members_of_kind(m: &Value, kind: &str) -> Vec<Value> {
+    m["members"].as_array().unwrap().iter().filter(|x| x["kind"] == json!(kind)).cloned().collect()
+}
+
+#[test]
+fn an_annular_sector_column_stands_on_its_centroid() {
+    let mut s = Session::default();
+    let ty = sector_type(&mut s);
+    let column = sector_column_at(&mut s, ty, 30.0);
+    let m = run(&mut s, "analytical_model", json!({}));
+    let members = members_of(&m, column);
+    assert_eq!(members.len(), 1, "{m}");
+    let (r_in, r_out, sweep) = SECTOR;
+    // 2.2916 m from the ring's center, not the 2.2837 m of the box's middle.
+    let centroid = sector_centroid(r_in, r_out, sweep.to_radians());
+    assert!((centroid - 2.2916).abs() < 1e-4, "{centroid}");
+    for end in ["start", "end"] {
+        let (x, y) = node(&m, &members[0][end]);
+        assert!((x.hypot(y) - centroid).abs() < 1e-9, "{x} {y}");
+        assert!((y.atan2(x).to_degrees() - 30.0).abs() < 1e-9, "{x} {y}");
+    }
+}
+
+#[test]
+fn arc_beams_framed_off_their_arc_keep_it_and_link_to_the_column() {
+    let mut s = Session::default();
+    let ty = sector_type(&mut s);
+    let columns: Vec<u64> = (0..6).map(|k| sector_column_at(&mut s, ty, 60.0 * k as f64)).collect();
+    let beams: Vec<u64> = (0..6)
+        .map(|k| {
+            let (a, b) = ((60.0 * k as f64).to_radians(), (60.0 * (k + 1) as f64).to_radians());
+            let start = [RING * a.cos(), RING * a.sin()];
+            let end = [RING * b.cos(), RING * b.sin()];
+            let args = json!({"start": start, "end": end, "bulge": (PI / 12.0).tan(), "top_offset": 3.0});
+            run(&mut s, "beam_create", args)["id"].as_u64().unwrap()
+        })
+        .collect();
+    let path = scratch("sector-ring.analytical.json");
+    run(&mut s, "analytical_export", json!({"path": path}));
+    let m: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(m["version"], json!(5));
+    let (r_in, r_out, sweep) = SECTOR;
+    let centroid = sector_centroid(r_in, r_out, sweep.to_radians());
+    let at_centroid = |(x, y): (f64, f64)| (x.hypot(y) - centroid).abs() < 1e-9;
+    // Each beam is one member on the beam's own arc: center (0, 0), radius
+    // 2.30 m, 60° between points of the ring (not radius 2.1839 m about
+    // (0.1006, 0.0581) turning 63.05°).
+    for &beam in &beams {
+        let parts: Vec<Value> = members_of(&m, beam).into_iter().filter(|x| x["kind"] == json!("beam")).collect();
+        assert_eq!(parts.len(), 1, "{m}");
+        let arc = &parts[0]["arc"];
+        assert!(close(arc["radius"].as_f64().unwrap(), RING), "{arc}");
+        assert!(close(arc["center"]["x"].as_f64().unwrap(), 0.0), "{arc}");
+        assert!(close(arc["center"]["y"].as_f64().unwrap(), 0.0), "{arc}");
+        assert!((arc["sweep"].as_f64().unwrap() - 60.0).abs() < 1e-9, "{arc}");
+        assert!(close(parts[0]["length"].as_f64().unwrap(), RING * PI / 3.0));
+        for end in ["start", "end"] {
+            let (x, y) = node(&m, &parts[0][end]);
+            assert!(close(x.hypot(y), RING), "{x} {y}");
+        }
+    }
+    // The column members stand on the sections' centroids.
+    for &column in &columns {
+        let members = members_of(&m, column);
+        assert!(!members.is_empty());
+        for c in &members {
+            assert!(at_centroid(node(&m, &c["start"])) && at_centroid(node(&m, &c["end"])), "{c}");
+        }
+    }
+    // One rigid link per joint, from the ring's node to the column's.
+    let links = members_of_kind(&m, "link");
+    assert_eq!(links.len(), 6, "{m}");
+    for link in &links {
+        assert_eq!(link["rigid"], json!(true));
+        assert!(link["section"].is_null() && link.get("arc").is_none(), "{link}");
+        let (a, b) = (node(&m, &link["start"]), node(&m, &link["end"]));
+        assert!(close(a.0.hypot(a.1), RING) && at_centroid(b), "{link}");
+        assert!(close(link["length"].as_f64().unwrap(), RING - centroid), "{link}");
+        // The column joint is a node of a column member, the ring's of two beam members.
+        let column_nodes = members_of_kind(&m, "column");
+        assert!(column_nodes.iter().any(|c| c["start"] == link["end"] || c["end"] == link["end"]));
+        let beam_ends = members_of_kind(&m, "beam")
+            .iter()
+            .filter(|x| x["start"] == link["start"] || x["end"] == link["start"])
+            .count();
+        assert_eq!(beam_ends, 2);
+    }
+    // Split into chords, the links stay.
+    let chords = run(&mut s, "analytical_model", json!({"arc_segments": 4}));
+    assert_eq!(members_of_kind(&chords, "link").len(), 6);
+    assert_eq!(members_of_kind(&chords, "beam").len(), 24);
 }

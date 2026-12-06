@@ -9,7 +9,7 @@ use crate::registry::{Command, CommandKind};
 use crate::session::Session;
 use crate::t;
 use cc_core::bar_marks::{BarMarking, FrozenMark, MAX_FROZEN, MAX_MARK_TEXT, MAX_START};
-use cc_core::bar_tag::{BarTag, BarTagParts};
+use cc_core::bar_tag::{BarTag, BarTagParts, TagMarks};
 use cc_core::{
     BendingOptions, Category, ElementId, ElementKind, ElementType, ElementTypeId, ScheduleDef, TypeData, View, ViewId,
     ViewKind,
@@ -447,8 +447,10 @@ pub struct TagParts {
 /// such as `25 N1 Ø12.5 c/12 C=500` (the count, the mark, the diameter in
 /// millimeters, the spacing in centimeters for sets with one, the length of
 /// one bar in centimeters, `C=var` when they differ; a set of several marks
-/// shows its first and `+`), derived from the set each time; `multiplier`
-/// writes `2x` first for a set repeated on both faces. The view draws the
+/// shows its first and `+`, or with `marks: all` every mark, runs joined:
+/// `N25, N35–N48`), derived from the set each time; `multiplier` writes
+/// `2x` first for a set repeated on both faces, and `prefix` and `suffix`
+/// frame the text (`INF … `, `… SUP`) to tell layers apart. The view draws the
 /// set's bars as thin lines (dots where seen end-on), so the tag points at
 /// them. The tag goes with its view and its set. A project gets a bar tag
 /// type (2.5 mm text) with its first tag; `element_get` gives the text
@@ -474,6 +476,16 @@ pub struct BarTagCreate {
     /// The parts of the text to write, `{count, mark, diameter, spacing, length}`, each true or false (default: all).
     #[serde(default)]
     pub parts: Option<TagParts>,
+    /// The marks of a set with several: `first` (the first and `+`, the default) or `all`
+    /// (every mark, runs of consecutive numbers joined: `N25, N35–N48`).
+    #[serde(default)]
+    pub marks: Option<String>,
+    /// Text written first, such as `INF` (one line, at most 32 characters).
+    #[serde(default)]
+    pub prefix: Option<String>,
+    /// Text written last, such as `SUP` (one line, at most 32 characters).
+    #[serde(default)]
+    pub suffix: Option<String>,
     /// Bar tag type id or name (default: the default bar tag type).
     #[serde(default, rename = "type")]
     pub type_ref: Option<Ref>,
@@ -526,6 +538,15 @@ impl Command for BarTagCreate {
                 spacing: parts.spacing.unwrap_or(all.spacing),
                 length: parts.length.unwrap_or(all.length),
             },
+            marks: match self.marks.as_deref() {
+                None | Some("first") => TagMarks::First,
+                Some("all") => TagMarks::All,
+                Some(other) => {
+                    return Err(EngineError::invalid(format!("marks must be `first` or `all`, not `{other}`")));
+                }
+            },
+            prefix: self.prefix.unwrap_or_default(),
+            suffix: self.suffix.unwrap_or_default(),
             ..BarTag::new(view_id, set, point(self.position)?)
         };
         if let Some(message) = tag.check() {

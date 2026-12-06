@@ -61,7 +61,7 @@ fn a_callout_makes_a_cropped_detail_view_of_the_plan() {
     let (_, whole) = element_extents(&mut s, plan).unwrap();
     assert!(whole.y > 7.0, "the parent is not cropped");
 
-    // The parent draws the mark: rectangle and tag (the detail's number over a dash).
+    // The parent draws the mark: rectangle and tag (a dash over a dash while on no sheet).
     let d = s.drawing(plan).unwrap();
     let mark = *d.callouts.iter().find(|c| c.view == detail).expect("the callout's mark");
     assert_eq!(mark.rect.min, DVec2::new(8.0, -1.0));

@@ -454,7 +454,13 @@ impl Dialog {
                 });
             let r = response.response.rect;
             ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0, PALETTE.border));
-            placed.size = ui.min_rect().size();
+            // The dialog is centered by its size in the last frame: when that changed (on the first
+            // frame it had none), lay it out again before it shows, or takes a click, off center.
+            let size = ui.min_rect().size();
+            if (size - placed.size).abs().max_elem() > 0.5 {
+                ctx.request_discard("dialog size");
+            }
+            placed.size = size;
         });
         placed.store(ctx, self.id);
 

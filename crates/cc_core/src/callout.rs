@@ -117,6 +117,20 @@ impl View {
     pub fn is_detail(&self) -> bool {
         self.callout.is_some() && !self.is_drafting()
     }
+
+    /// The view-graphics category of the mark other views draw of this one:
+    /// its callout in its parent, else a section's mark or an elevation's
+    /// marker in plans; `None` for views no other view marks.
+    pub fn mark_category(&self) -> Option<crate::Category> {
+        if self.callout.is_some() {
+            return Some(crate::Category::CalloutMark);
+        }
+        match self.kind {
+            ViewKind::Section { .. } => Some(crate::Category::SectionMark),
+            ViewKind::Elevation { .. } => Some(crate::Category::ElevationMark),
+            _ => None,
+        }
+    }
 }
 
 impl Project {

@@ -74,7 +74,7 @@ fn check_style(p: &Project, style: &MarkStyle) -> Result<()> {
 /// at paper size, a component meter being 1000 paper mm, its texts' fields
 /// filled in), `split` (a line across the head), `top`, `bottom` (the texts
 /// in the head's halves) and `label` (beside it), each `{text, size}` with
-/// `{Number}` (the drawing's number on its sheet, else its letter),
+/// `{Number}` (the drawing's number on its sheet, else a dash),
 /// `{Sheet}` (its sheet's number, else a dash), `{Name}` and `{Letter}`
 /// (the last word of the name), `arrow` (`Filled`, `Narrow`, `Open`,
 /// `None`), `heads` (the ends of a section line with a head: `End`,

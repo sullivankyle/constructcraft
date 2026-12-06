@@ -3,7 +3,9 @@
 //! [`sandbox`] is the restricted state every Lua run uses: no files, no
 //! loading of code, an instruction budget and a memory limit. [`convert`]
 //! turns JSON values into Lua values and back, bounded in depth and size.
-//! [`object`] runs the scripts of scripted component pieces.
+//! [`object`] runs the scripts of scripted component pieces. With the
+//! `python` feature, [`python`] runs Python code in an embedded interpreter
+//! with no access to the computer.
 //! The crate depends only on `cc_core`, so geometry can run scripts without
 //! the engine; `cc_plugins` builds scripts and plugins over engine commands on
 //! top of it.
@@ -11,6 +13,8 @@
 pub mod convert;
 pub mod object;
 mod patterns;
+#[cfg(feature = "python")]
+pub mod python;
 pub mod sandbox;
 
 pub use object::{Declarations, ScriptCache, ScriptError, declare, evaluate, shared};

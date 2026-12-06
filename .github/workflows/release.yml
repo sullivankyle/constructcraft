@@ -41,7 +41,10 @@ jobs:
             archive: tar.gz
             arch: aarch64
             deb_arch: arm64
-          - os: macos-latest
+          # Cross-compiled on an Intel runner: the Apple silicon runners are often out of
+          # capacity ("not acquired by Runner"), which held up the 0.16.0 release. The
+          # binary is never run here (build-dmg.sh only copies, signs ad hoc and packs it).
+          - os: macos-15-intel
             target: aarch64-apple-darwin
             archive: tar.gz
           - os: macos-latest
@@ -150,6 +153,34 @@ jobs:
         shell: bash
         run: echo "::warning::SIGNPATH_ORGANIZATION_ID is not set; the Windows files are not code-signed"
 
+      # Windows: Microsoft Store package (.msixupload), uploaded by hand in Partner Center
+      # (packaging/windows/msix/README.md). The Store signs it, so it is not sent to SignPath;
+      # the executables inside are the signed ones when SignPath ran. The package identity
+      # comes from the repository variables MSIX_IDENTITY_NAME, MSIX_PUBLISHER and
+      # MSIX_PUBLISHER_DISPLAY_NAME (Partner Center > the app > Product identity); without
+      # them the package is skipped, with a warning.
+      - name: Microsoft Store package
+        if: runner.os == 'Windows' && vars.MSIX_IDENTITY_NAME != ''
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          $bin = "target/${{ matrix.target }}/release"
+          $signed = Join-Path $env:RUNNER_TEMP signed-zip
+          $exe = Get-ChildItem $signed -Filter constructcraft.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($exe) { $bin = $exe.DirectoryName }
+          "Executables from $bin"
+          ./packaging/windows/build-msix.ps1 -Version $env:GITHUB_REF_NAME -BinDir $bin `
+            -IdentityName $env:MSIX_IDENTITY_NAME -Publisher $env:MSIX_PUBLISHER `
+            -PublisherDisplayName $env:MSIX_PUBLISHER_DISPLAY_NAME `
+            -OutFile "dist/constructcraft-$($env:GITHUB_REF_NAME)-x86_64.msixupload"
+      - name: No Microsoft Store package
+        if: runner.os == 'Windows' && vars.MSIX_IDENTITY_NAME == ''
+        shell: bash
+        run: echo "::warning::MSIX_IDENTITY_NAME is not set; no Microsoft Store package is built"
+
       # Linux: .deb (dpkg-deb) and AppImage (appimagetool), built natively on each architecture.
       - name: Linux packaging tools
         if: runner.os == 'Linux'
@@ -200,6 +231,7 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
             dist/*.msi
+            dist/*.msixupload
             dist/*.deb
             dist/*.AppImage
             dist/*.dmg

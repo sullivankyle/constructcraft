@@ -51,6 +51,7 @@ pub fn show(ctx: &Context, state: &mut AppState) {
     crate::pipe_catalog_dialog::show(ctx, state);
     crate::material_library_dialog::show(ctx, state);
     crate::grid_frame_ui::show(ctx, state);
+    crate::group_ui::show_rename(ctx, state);
     crate::steel_building_ui::show(ctx, state);
     crate::wall_framing_ui::show(ctx, state);
     crate::library::show(ctx, state);
@@ -515,6 +516,9 @@ fn update_report(ctx: &Context, state: &mut AppState) {
             }
             Some(Outcome::Disabled) => {
                 ui.label(t!("update-disabled", "variable" => crate::update::NO_CHECK_ENV));
+            }
+            Some(Outcome::Store) => {
+                ui.label(t!("update-store"));
             }
         },
         |f| {

@@ -123,6 +123,9 @@ impl Command for WallFramingCreate {
                     "wall {raw} has an elevation profile: only walls with a level base and top are framed"
                 )));
             }
+            if !w.cross_section.is_vertical() {
+                return Err(EngineError::invalid(format!("wall {raw} is slanted: only upright walls are framed")));
+            }
             if p.wall_framing_of(id).is_some() {
                 return Err(EngineError::invalid(format!("wall {raw} is framed already")));
             }

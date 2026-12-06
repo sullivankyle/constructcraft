@@ -540,6 +540,24 @@ impl Solid {
 
     /// Append planar polygons, each with the normal of its winding (Newell's
     /// method); degenerate polygons are dropped.
+    /// Shears the solid in plan: each point moves `lean * (z - base_z)`
+    /// (a slanted wall's lean, see [`cc_core::wall_slant`]). Planes stay
+    /// planes and the volume is kept; normals are carried by the inverse
+    /// transpose of the shear.
+    pub fn shear(&mut self, base_z: f64, lean: DVec2) {
+        if lean == DVec2::ZERO || !lean.is_finite() {
+            return;
+        }
+        let lean3 = lean.extend(0.0);
+        for f in self.faces.iter_mut().chain(self.joined.iter_mut()) {
+            for v in &mut f.verts {
+                *v += lean3 * (v.z - base_z);
+            }
+            let n = f.normal;
+            f.normal = DVec3::new(n.x, n.y, n.z - lean.dot(n.truncate())).normalize_or_zero();
+        }
+    }
+
     pub fn add_polygons(&mut self, polygons: impl IntoIterator<Item = Vec<DVec3>>) {
         self.faces.extend(polygons.into_iter().filter_map(Face::of_polygon));
     }

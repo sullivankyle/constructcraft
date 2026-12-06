@@ -83,8 +83,10 @@ pub mod view_range;
 pub mod views;
 pub mod wall_draw;
 pub mod wall_framing;
+pub mod wall_opening;
 pub mod wall_profile;
 pub mod wall_rebar;
+pub(crate) mod wall_slant;
 pub(crate) mod wall_spline;
 
 use crate::error::{EngineError, Result};
@@ -279,7 +281,25 @@ pub(crate) fn patch_variant<T: serde::Serialize + serde::de::DeserializeOwned>(v
     } else {
         json!({ name: fields })
     };
-    serde_json::from_value(rebuilt).map_err(|e| EngineError::invalid(format!("invalid params: {e}")))
+    from_value_strict(rebuilt, "invalid params")
+}
+
+/// Read `value` as a `T`, refusing a field `T` does not have (at any depth)
+/// instead of dropping it: a patch merged into a value's own fields only
+/// adds unknown ones through the patch, so a typo or a field of another
+/// version is reported, never silently lost.
+pub(crate) fn from_value_strict<T: serde::de::DeserializeOwned>(value: Value, what: &str) -> Result<T> {
+    let mut unknown: Vec<String> = Vec::new();
+    // Paths without serde's `?` steps (enum variants, options): `layout.Ties.faces`.
+    let clean = |path: &serde_ignored::Path| {
+        path.to_string().split('.').filter(|step| *step != "?").collect::<Vec<_>>().join(".")
+    };
+    let result: T = serde_ignored::deserialize(value, |path| unknown.push(clean(&path)))
+        .map_err(|e: serde_json::Error| EngineError::invalid(format!("{what}: {e}")))?;
+    match unknown.first() {
+        Some(field) => Err(EngineError::invalid(format!("unknown field `{field}`"))),
+        None => Ok(result),
+    }
 }
 
 /// Apply a merge patch to a whole serializable value.

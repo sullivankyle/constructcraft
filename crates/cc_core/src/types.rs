@@ -77,20 +77,32 @@ pub enum Category {
     Connection,
     /// Niches: recesses in one face of a wall, hosted like doors and windows.
     Niche,
+    /// Wall openings: plain holes through a wall (passages with no door or
+    /// frame), hosted like doors and windows.
+    WallOpening,
     /// Tag types: what plans write by doors, windows, rooms, columns, beams
     /// and footings (see [`crate::tag`]); their tags are drawn with their element.
     Tag,
     /// View mark types: how plans mark sections and elevations (see
     /// [`crate::view_mark`]).
     ViewMark,
+    /// The marks of sections in plans, as a view-graphics category: hiding
+    /// it hides them (they are drawn by their views, not by elements).
+    SectionMark,
+    /// The markers of elevations in plans, as a view-graphics category.
+    ElevationMark,
+    /// The callouts of detail and drafting views in their parent views, as
+    /// a view-graphics category.
+    CalloutMark,
 }
 
 impl Category {
-    pub const ALL: [Category; 44] = [
+    pub const ALL: [Category; 48] = [
         Category::Wall,
         Category::Door,
         Category::Window,
         Category::Niche,
+        Category::WallOpening,
         Category::Floor,
         Category::Ceiling,
         Category::Roof,
@@ -121,6 +133,9 @@ impl Category {
         Category::DetailComponent,
         Category::LevelMark,
         Category::BarTag,
+        Category::SectionMark,
+        Category::ElevationMark,
+        Category::CalloutMark,
         Category::CadImport,
         Category::Mass,
         Category::Shaft,
@@ -150,11 +165,12 @@ impl Category {
     };
 
     /// Categories with physical elements (shown in legends and 3D).
-    pub const MODEL: [Category; 24] = [
+    pub const MODEL: [Category; 25] = [
         Category::Wall,
         Category::Door,
         Category::Window,
         Category::Niche,
+        Category::WallOpening,
         Category::Floor,
         Category::Ceiling,
         Category::Roof,
@@ -178,11 +194,12 @@ impl Category {
     ];
 
     /// Categories that can be listed in a schedule.
-    pub const SCHEDULABLE: [Category; 27] = [
+    pub const SCHEDULABLE: [Category; 28] = [
         Category::Wall,
         Category::Door,
         Category::Window,
         Category::Niche,
+        Category::WallOpening,
         Category::Floor,
         Category::Ceiling,
         Category::Roof,
@@ -212,6 +229,12 @@ impl Category {
         Category::MODEL.contains(&self)
     }
 
+    /// Whether the category is that of the marks views draw of other views
+    /// (sections, elevations and callouts), which no element belongs to.
+    pub fn is_view_mark(self) -> bool {
+        matches!(self, Category::SectionMark | Category::ElevationMark | Category::CalloutMark)
+    }
+
     /// Translation key for the category name.
     pub fn key(self) -> &'static str {
         match self {
@@ -219,6 +242,7 @@ impl Category {
             Category::Door => "category-door",
             Category::Window => "category-window",
             Category::Niche => "category-niche",
+            Category::WallOpening => "category-wall-opening",
             Category::Floor => "category-floor",
             Category::Ceiling => "category-ceiling",
             Category::Roof => "category-roof",
@@ -233,6 +257,9 @@ impl Category {
             Category::TitleBlock => "category-title-block",
             Category::Tag => "category-tag",
             Category::ViewMark => "category-view-mark",
+            Category::SectionMark => "category-section-mark",
+            Category::ElevationMark => "category-elevation-mark",
+            Category::CalloutMark => "category-callout-mark",
             Category::Column => "category-column",
             Category::Beam => "category-beam",
             Category::Stair => "category-stair",

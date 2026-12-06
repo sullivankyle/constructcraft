@@ -1,7 +1,8 @@
 //! Vector export of drawings in paper millimeters (composed sheets) to SVG
 //! and PDF. Both writers are self-contained. The PDF uses standard
-//! Helvetica and embeds Inter for lines with a character that has an Inter
-//! glyph but no byte in the writer's WinAnsi table.
+//! Helvetica and, for lines with a character that has no byte in the
+//! writer's WinAnsi table, embeds subsets of Inter and of the system's
+//! fallback fonts (CJK, Lao) as composite fonts.
 
 use crate::{Anchor, Drawing2D, Prim};
 use glam::DVec2;
@@ -220,7 +221,7 @@ pub fn to_pdf(drawing: &Drawing2D, paper: DVec2) -> Vec<u8> {
     // Pictures as image objects: size, compressed RGB and, when not opaque, compressed alpha.
     let mut pictures: Vec<PdfPicture> = Vec::new();
     let mut content: Vec<u8> = Vec::new();
-    // Embed Inter only if at least one line uses it.
+    // Faces are embedded only if a line uses them.
     let mut unicode = PdfUnicodeFont::new();
     // Work in millimeters with the origin at the bottom-left corner.
     let _ = writeln!(Utf8(&mut content), "{} 0 0 {} 0 0 cm 1 J 1 j", num(PT_PER_MM), num(PT_PER_MM));
@@ -266,12 +267,14 @@ pub fn to_pdf(drawing: &Drawing2D, paper: DVec2) -> Vec<u8> {
                 if text.trim().is_empty() {
                     continue;
                 }
-                let (font, bytes, ems) = if let Some(font) = unicode.as_mut().filter(|font| font.needs_inter(text)) {
-                    let (bytes, ems) = font.encode(text);
-                    ("F2", bytes, ems)
-                } else {
-                    let bytes: Vec<u8> = text.chars().map(|c| win_ansi(c).unwrap_or(b'?')).collect();
-                    ("F1", pdf_string(&bytes), helvetica_width(&bytes))
+                // Runs of strings, each in its font (`F1` Helvetica, `F2` on the embedded faces).
+                let embedded = unicode.as_mut().and_then(|font| font.needs_embedding(text).then(|| font.encode(text)));
+                let (runs, ems) = match embedded {
+                    Some((runs, ems)) => (runs.into_iter().map(|(face, codes)| (face + 2, codes)).collect(), ems),
+                    None => {
+                        let bytes: Vec<u8> = text.chars().map(|c| win_ansi(c).unwrap_or(b'?')).collect();
+                        (vec![(1, pdf_string(&bytes))], helvetica_width(&bytes))
+                    }
                 };
                 let (base, frac) = anchor_offsets(*anchor);
                 let width = ems * size;
@@ -283,19 +286,26 @@ pub fn to_pdf(drawing: &Drawing2D, paper: DVec2) -> Vec<u8> {
                     Some(c) => format!("{} rg", rgb(*c)),
                     None => format!("{} g", num(TEXT_GRAY as f64 / 255.0)),
                 };
-                let _ = write!(
-                    Utf8(&mut content),
-                    "BT {ink} /{font} {} Tf {} {} {} {} {} {} Tm ",
-                    num(*size),
-                    num(cos),
-                    num(sin),
-                    num(-sin),
-                    num(cos),
-                    num(p.x),
-                    num(p.y)
-                );
-                content.extend(bytes);
-                content.extend(b" Tj ET\n");
+                let _ = write!(Utf8(&mut content), "BT {ink} ");
+                for (i, (font, bytes)) in runs.into_iter().enumerate() {
+                    let _ = write!(Utf8(&mut content), "/F{font} {} Tf ", num(*size));
+                    // Each later run starts where the previous one's advance ends.
+                    if i == 0 {
+                        let _ = write!(
+                            Utf8(&mut content),
+                            "{} {} {} {} {} {} Tm ",
+                            num(cos),
+                            num(sin),
+                            num(-sin),
+                            num(cos),
+                            num(p.x),
+                            num(p.y)
+                        );
+                    }
+                    content.extend(bytes);
+                    content.extend(b" Tj ");
+                }
+                content.extend(b"ET\n");
             }
             Prim::Image { origin, u, v, image, faded, .. } => {
                 let Some(mut rgba) = crate::raster::decode(image, PDF_IMAGE_SIDE) else { continue };
@@ -330,11 +340,11 @@ pub fn to_pdf(drawing: &Drawing2D, paper: DVec2) -> Vec<u8> {
         let _ = write!(ext, "/GS{i} << /Type /ExtGState /ca {} >> ", num(*a as f64 / 255.0));
     }
     // Objects 1 to 5 are fixed; each picture takes two numbers from 6 (the image, then its alpha mask).
+    // The embedded faces follow, six objects each.
     let picture_object = |i: usize| 6 + 2 * i;
     let xobjects: String = (0..pictures.len()).map(|i| format!("/Im{i} {} 0 R ", picture_object(i))).collect();
-    let unicode = unicode.filter(|font| !font.glyphs.is_empty());
-    let font_object = picture_object(pictures.len());
-    let font_resource = if unicode.is_some() { format!(" /F2 {font_object} 0 R") } else { String::new() };
+    let (font_resource, font_objects) =
+        unicode.map(|font| font.objects(picture_object(pictures.len()))).unwrap_or_default();
     let mut objects: Vec<Vec<u8>> = vec![
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
@@ -369,9 +379,7 @@ pub fn to_pdf(drawing: &Drawing2D, paper: DVec2) -> Vec<u8> {
             None => b"<< >>".to_vec(),
         });
     }
-    if let Some(font) = unicode {
-        objects.extend(font.objects(font_object));
-    }
+    objects.extend(font_objects);
     objects.push(b"<< /Producer (ConstructCraft) >>".to_vec());
 
     let mut out: Vec<u8> = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
@@ -419,60 +427,68 @@ const PDF_IMAGE_SIDE: u32 = 6000;
 
 const INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
 
-/// A composite font with a code per character. Characters sharing an Inter glyph
-/// still need distinct ToUnicode entries (for example, the two Ukrainian apostrophes).
-struct PdfUnicodeFont {
+/// A face of the PDF's composite fonts and the characters set in it: each
+/// character gets its own code (CID) with its glyph and advance (1/1000 em).
+/// Characters sharing a glyph still need distinct ToUnicode entries (for
+/// example, the two Ukrainian apostrophes).
+struct PdfFace {
     font: skrifa::FontRef<'static>,
+    charmap: skrifa::charmap::Charmap<'static>,
+    advances: skrifa::metrics::GlyphMetrics<'static>,
     glyphs: BTreeMap<char, (usize, u16, f64)>,
 }
 
-impl PdfUnicodeFont {
-    fn new() -> Option<Self> {
-        Some(Self { font: skrifa::FontRef::new(INTER).ok()?, glyphs: BTreeMap::new() })
-    }
-
-    /// Whether `text` is drawn (not blank) and has a character Inter has but `win_ansi` lacks.
-    fn needs_inter(&self, text: &str) -> bool {
-        use skrifa::MetadataProvider;
-        let map = self.font.charmap();
-        !text.trim().is_empty() && text.chars().any(|c| win_ansi(c).is_none() && map.map(c).is_some())
-    }
-
-    fn encode(&mut self, text: &str) -> (Vec<u8>, f64) {
+impl PdfFace {
+    fn new(font: skrifa::FontRef<'static>) -> Self {
         use skrifa::MetadataProvider;
         use skrifa::instance::{LocationRef, Size};
-        let map = self.font.charmap();
-        let widths = self.font.glyph_metrics(Size::new(1000.0), LocationRef::default());
-        let mut encoded = String::from("<");
-        let mut width = 0.0;
-        for c in text.chars() {
-            let (c, glyph) = match map.map(c) {
-                Some(glyph) => (c, glyph),
-                None => ('?', map.map('?').unwrap_or(skrifa::GlyphId::NOTDEF)),
-            };
-            // CID 0 maps to .notdef. The embedded font's character map bounds the
-            // number of codes, and TrueType glyph indices fit in two bytes.
-            let next_cid = self.glyphs.len() + 1;
-            let (cid, _, advance) = self.glyphs.entry(c).or_insert_with(|| {
-                let index = u16::try_from(glyph.to_u32()).unwrap_or(0);
-                let advance = widths.advance_width(glyph).unwrap_or(0.0) as f64;
-                (next_cid, index, advance)
-            });
-            width += *advance;
-            let _ = write!(encoded, "{cid:04X}", cid = *cid);
+        Self {
+            charmap: font.charmap(),
+            advances: font.glyph_metrics(Size::new(1000.0), LocationRef::default()),
+            font,
+            glyphs: BTreeMap::new(),
         }
-        encoded.push('>');
-        (encoded.into_bytes(), width / 1000.0)
     }
 
-    fn objects(self, first: usize) -> [Vec<u8>; 6] {
+    /// The code of `c`, set with `glyph`, and its advance.
+    fn code(&mut self, c: char, glyph: skrifa::GlyphId) -> (usize, f64) {
+        // CID 0 maps to .notdef, and so does a character past the two-byte
+        // codes. TrueType glyph indices fit in two bytes.
+        let next_cid = self.glyphs.len() + 1;
+        if next_cid > 0xFFFF && !self.glyphs.contains_key(&c) {
+            return (0, 0.0);
+        }
+        let advances = &self.advances;
+        let (cid, _, advance) = *self.glyphs.entry(c).or_insert_with(|| {
+            let index = u16::try_from(glyph.to_u32()).unwrap_or(0);
+            (next_cid, index, advances.advance_width(glyph).unwrap_or(0.0) as f64)
+        });
+        (cid, advance)
+    }
+
+    /// The PostScript name of the face, for `/BaseFont` (letters, digits and dashes).
+    fn name(&self, fallback: usize) -> String {
+        use skrifa::MetadataProvider;
+        let name: String = self
+            .font
+            .localized_strings(skrifa::string::StringId::POSTSCRIPT_NAME)
+            .english_or_first()
+            .map(|s| s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(56).collect())
+            .unwrap_or_default();
+        if name.is_empty() { format!("Font{fallback}") } else { name }
+    }
+
+    /// The objects of the face, numbered from `first`: the Type0 font, its
+    /// CIDFontType2, the descriptor, the font file (a subset of the face),
+    /// the ToUnicode map and the CID to glyph map.
+    fn objects(self, first: usize, index: usize) -> [Vec<u8>; 6] {
         use skrifa::MetadataProvider;
         use skrifa::instance::{LocationRef, Size};
         let (cid_font, descriptor, font_file, to_unicode, cid_to_gid) =
             (first + 1, first + 2, first + 3, first + 4, first + 5);
         let metrics = self.font.metrics(Size::new(1000.0), LocationRef::default());
         let bounds = metrics.bounds.unwrap_or_default();
-        let mut glyphs: Vec<_> = self.glyphs.into_iter().collect();
+        let mut glyphs: Vec<_> = self.glyphs.iter().map(|(c, v)| (*c, *v)).collect();
         glyphs.sort_unstable_by_key(|(_, (cid, _, _))| *cid);
         let widths = glyphs.iter().map(|(_, (_, _, width))| num(*width)).collect::<Vec<_>>().join(" ");
         let mut glyph_map = vec![0, 0];
@@ -499,20 +515,255 @@ impl PdfUnicodeFont {
             object.extend(b"\nendstream");
             object
         };
-        let compressed = miniz_oxide::deflate::compress_to_vec_zlib(INTER, 6);
+        let used: Vec<u16> = glyphs.iter().map(|(_, (_, glyph, _))| *glyph).collect();
+        // A subset is named with a tag of six capitals before its font's name.
+        let mut hash: u32 = 0x811c_9dc5;
+        for byte in used.iter().flat_map(|g| g.to_be_bytes()).chain([index as u8]) {
+            hash = (hash ^ byte as u32).wrapping_mul(0x0100_0193);
+        }
+        let tag: String = (0..6).map(|i| char::from(b'A' + ((hash >> (5 * i)) % 26) as u8)).collect();
+        let name = format!("{tag}+{}", self.name(index));
+        // A face whose outlines cannot be read is named without being embedded.
+        let (file, file_key) = match subset(&self.font, used) {
+            Some(data) => (
+                stream(
+                    &format!(" /Filter /FlateDecode /Length1 {}", data.len()),
+                    &miniz_oxide::deflate::compress_to_vec_zlib(&data, 9),
+                ),
+                format!(" /FontFile2 {font_file} 0 R"),
+            ),
+            None => (b"<< >>".to_vec(), String::new()),
+        };
         [
-            format!("<< /Type /Font /Subtype /Type0 /BaseFont /Inter-Regular /Encoding /Identity-H /DescendantFonts [{cid_font} 0 R] /ToUnicode {to_unicode} 0 R >>").into_bytes(),
-            format!("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Inter-Regular /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {descriptor} 0 R /CIDToGIDMap {cid_to_gid} 0 R /W [1 [{widths}]] >>").into_bytes(),
+            format!("<< /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /Identity-H /DescendantFonts [{cid_font} 0 R] /ToUnicode {to_unicode} 0 R >>").into_bytes(),
+            format!("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {descriptor} 0 R /CIDToGIDMap {cid_to_gid} 0 R /W [1 [{widths}]] >>").into_bytes(),
             format!(
-                "<< /Type /FontDescriptor /FontName /Inter-Regular /Flags 4 /FontBBox [{} {} {} {}] /ItalicAngle 0 /Ascent {} /Descent {} /CapHeight {} /StemV 80 /FontFile2 {font_file} 0 R >>",
+                "<< /Type /FontDescriptor /FontName /{name} /Flags 4 /FontBBox [{} {} {} {}] /ItalicAngle 0 /Ascent {} /Descent {} /CapHeight {} /StemV 80{file_key} >>",
                 num(bounds.x_min as f64), num(bounds.y_min as f64), num(bounds.x_max as f64), num(bounds.y_max as f64),
                 num(metrics.ascent as f64), num(metrics.descent as f64), num(metrics.cap_height.unwrap_or(metrics.ascent) as f64)
             ).into_bytes(),
-            stream(&format!(" /Filter /FlateDecode /Length1 {}", INTER.len()), &compressed),
+            file,
             stream("", cmap.as_bytes()),
             stream("", &glyph_map),
         ]
     }
+}
+
+/// The composite fonts of a PDF: Inter, then, read the first time a character
+/// needs them, the system's fallback fonts (`fonts::fallbacks`: CJK, Lao) that
+/// have TrueType outlines and allow embedding. Each used face is embedded as a
+/// subset of the glyphs it sets.
+struct PdfUnicodeFont {
+    faces: Vec<PdfFace>,
+    fallbacks: bool,
+}
+
+impl PdfUnicodeFont {
+    fn new() -> Option<Self> {
+        Some(Self { faces: vec![PdfFace::new(skrifa::FontRef::new(INTER).ok()?)], fallbacks: false })
+    }
+
+    /// The face (index) and glyph of `c`, from the first face that has it.
+    fn glyph(&mut self, c: char) -> Option<(usize, skrifa::GlyphId)> {
+        let find = |faces: &[PdfFace]| faces.iter().enumerate().find_map(|(i, f)| f.charmap.map(c).map(|g| (i, g)));
+        let found = find(&self.faces);
+        if found.is_some() || self.fallbacks {
+            return found;
+        }
+        self.fallbacks = true;
+        let fallbacks = crate::fonts::fallbacks().filter_map(|f| f.font_ref()).filter(embeddable);
+        self.faces.extend(fallbacks.map(PdfFace::new));
+        find(&self.faces)
+    }
+
+    /// Whether `text` is drawn (not blank) and has a character a face has but `win_ansi` lacks.
+    fn needs_embedding(&mut self, text: &str) -> bool {
+        !text.trim().is_empty() && text.chars().any(|c| win_ansi(c).is_none() && self.glyph(c).is_some())
+    }
+
+    /// `text` as runs of hex codes, each with the index of its face, and its width in ems.
+    /// A character no face has becomes Inter's `?`.
+    fn encode(&mut self, text: &str) -> (Vec<(usize, Vec<u8>)>, f64) {
+        let mut runs: Vec<(usize, String)> = Vec::new();
+        let mut width = 0.0;
+        for c in text.chars() {
+            let (face, c, glyph) = match self.glyph(c) {
+                Some((face, glyph)) => (face, c, glyph),
+                None => {
+                    let question = self.faces.first().and_then(|inter| inter.charmap.map('?'));
+                    (0, '?', question.unwrap_or(skrifa::GlyphId::NOTDEF))
+                }
+            };
+            let Some(set) = self.faces.get_mut(face) else { continue };
+            let (cid, advance) = set.code(c, glyph);
+            width += advance;
+            match runs.last_mut() {
+                Some((last, codes)) if *last == face => {
+                    let _ = write!(codes, "{cid:04X}");
+                }
+                _ => runs.push((face, format!("<{cid:04X}"))),
+            }
+        }
+        let runs = runs.into_iter().map(|(face, codes)| (face, format!("{codes}>").into_bytes())).collect();
+        (runs, width / 1000.0)
+    }
+
+    /// The font resources (`/F2` for Inter, then `/F3`...) of the faces in use
+    /// with their objects, numbered from `first`.
+    fn objects(self, first: usize) -> (String, Vec<Vec<u8>>) {
+        let mut resources = String::new();
+        let mut objects = Vec::new();
+        for (i, face) in self.faces.into_iter().enumerate().filter(|(_, face)| !face.glyphs.is_empty()) {
+            let number = first + objects.len();
+            let _ = write!(resources, " /F{} {number} 0 R", i + 2);
+            objects.extend(face.objects(number, i));
+        }
+        (resources, objects)
+    }
+}
+
+/// Whether `font` has TrueType outlines (what `subset` writes) and its
+/// license allows embedding a subset (OS/2 `fsType`: not restricted, not
+/// bitmap-only, subsetting allowed).
+fn embeddable(font: &skrifa::FontRef) -> bool {
+    let table = |tag: &[u8; 4]| font.table_data(skrifa::Tag::new(tag)).map(|d| d.as_bytes());
+    let fs_type = table(b"OS/2").and_then(|t| Some(u16::from_be_bytes([*t.get(8)?, *t.get(9)?]))).unwrap_or(0);
+    table(b"glyf").is_some() && table(b"loca").is_some() && fs_type & 0x000f != 0x0002 && fs_type & 0x0300 == 0
+}
+
+/// A standalone TrueType font with the tables of `font` a PDF reader uses,
+/// keeping only the outlines of `.notdef`, the glyphs `keep` and those they
+/// are composed of: the others stay as empty glyphs, so glyph ids do not
+/// change. `None` when `font` has no TrueType outlines or they are malformed.
+fn subset(font: &skrifa::FontRef, keep: impl IntoIterator<Item = u16>) -> Option<Vec<u8>> {
+    let table = |tag: &[u8; 4]| font.table_data(skrifa::Tag::new(tag)).map(|d| d.as_bytes());
+    let be16 = |data: &[u8], at: usize| Some(u16::from_be_bytes([*data.get(at)?, *data.get(at + 1)?]));
+    let (head, maxp, hhea, glyf, loca) =
+        (table(b"head")?, table(b"maxp")?, table(b"hhea")?, table(b"glyf")?, table(b"loca")?);
+    let glyph_count = be16(maxp, 4)? as usize;
+    let long = be16(head, 50)? != 0;
+    let offset = |g: usize| -> Option<usize> {
+        if long {
+            let at = 4 * g;
+            Some(u32::from_be_bytes(loca.get(at..at + 4)?.try_into().ok()?) as usize)
+        } else {
+            Some(2 * be16(loca, 2 * g)? as usize)
+        }
+    };
+    let outline = |g: usize| -> Option<&[u8]> { glyf.get(offset(g)?..offset(g + 1)?) };
+    // The kept glyphs and, through composite glyphs, their components.
+    let mut kept = vec![false; glyph_count];
+    let mut pending: Vec<usize> = keep.into_iter().map(usize::from).chain([0]).collect();
+    while let Some(g) = pending.pop() {
+        let Some(seen) = kept.get_mut(g) else { continue };
+        if std::mem::replace(seen, true) {
+            continue;
+        }
+        let data = outline(g)?;
+        if data.len() < 10 || i16::from_be_bytes([data[0], data[1]]) >= 0 {
+            continue;
+        }
+        // A composite glyph: flags, glyph index, arguments and transform of each component.
+        let mut at = 10;
+        loop {
+            let flags = be16(data, at)?;
+            pending.push(be16(data, at + 2)? as usize);
+            at += 4 + if flags & 0x0001 != 0 { 4 } else { 2 };
+            at += match flags {
+                f if f & 0x0008 != 0 => 2,
+                f if f & 0x0040 != 0 => 4,
+                f if f & 0x0080 != 0 => 8,
+                _ => 0,
+            };
+            if flags & 0x0020 == 0 {
+                break;
+            }
+        }
+    }
+    let mut new_glyf = Vec::new();
+    let mut new_loca = Vec::with_capacity(4 * (glyph_count + 1));
+    for (g, keep) in kept.iter().enumerate() {
+        new_loca.extend(u32::try_from(new_glyf.len()).ok()?.to_be_bytes());
+        if *keep {
+            new_glyf.extend(outline(g)?);
+            new_glyf.resize(new_glyf.len().next_multiple_of(4), 0);
+        }
+    }
+    new_loca.extend(u32::try_from(new_glyf.len()).ok()?.to_be_bytes());
+    // Long offsets, and the checksum adjustment is set once the file is written.
+    let mut new_head = head.to_vec();
+    new_head.get_mut(8..12)?.fill(0);
+    new_head.get_mut(50..52)?.copy_from_slice(&1u16.to_be_bytes());
+    // Metrics of the glyphs left out are zeroed (the PDF gives its own widths).
+    let mut hmtx = table(b"hmtx")?.to_vec();
+    let long_metrics = be16(hhea, 34)? as usize;
+    for (g, _) in kept.iter().enumerate().filter(|(_, keep)| !**keep) {
+        let range = if g < long_metrics {
+            4 * g..4 * g + 4
+        } else {
+            4 * long_metrics + 2 * (g - long_metrics)..4 * long_metrics + 2 * (g - long_metrics) + 2
+        };
+        if let Some(bytes) = hmtx.get_mut(range) {
+            bytes.fill(0);
+        }
+    }
+    let mut tables: Vec<(&[u8; 4], Vec<u8>)> = vec![
+        (b"glyf", new_glyf),
+        (b"head", new_head),
+        (b"hhea", hhea.to_vec()),
+        (b"hmtx", hmtx),
+        (b"loca", new_loca),
+        (b"maxp", maxp.to_vec()),
+    ];
+    for tag in [b"OS/2", b"cvt ", b"fpgm", b"prep"] {
+        if let Some(data) = table(tag) {
+            tables.push((tag, data.to_vec()));
+        }
+    }
+    tables.sort_by_key(|(tag, _)| **tag);
+    Some(sfnt(&tables))
+}
+
+/// The TrueType checksum of `data`: the sum of its big-endian words, zero padded.
+fn table_checksum(data: &[u8]) -> u32 {
+    data.chunks(4).fold(0u32, |sum, word| {
+        let mut bytes = [0; 4];
+        bytes[..word.len()].copy_from_slice(word);
+        sum.wrapping_add(u32::from_be_bytes(bytes))
+    })
+}
+
+/// A TrueType file of `tables` (sorted by tag, `head` among them).
+fn sfnt(tables: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
+    let count = tables.len() as u16;
+    let power = 1u16 << (15 - count.max(1).leading_zeros().min(15));
+    let search_range = power.wrapping_mul(16);
+    let mut out = Vec::new();
+    out.extend(0x0001_0000u32.to_be_bytes());
+    for v in [count, search_range, power.trailing_zeros() as u16, (count * 16).wrapping_sub(search_range)] {
+        out.extend(v.to_be_bytes());
+    }
+    let mut offset = 12 + 16 * tables.len();
+    let mut head_at = None;
+    for (tag, data) in tables {
+        if *tag == b"head" {
+            head_at = Some(offset);
+        }
+        out.extend(*tag);
+        out.extend(table_checksum(data).to_be_bytes());
+        out.extend((offset as u32).to_be_bytes());
+        out.extend((data.len() as u32).to_be_bytes());
+        offset += data.len().next_multiple_of(4);
+    }
+    for (_, data) in tables {
+        out.extend(data);
+        out.resize(out.len().next_multiple_of(4), 0);
+    }
+    let adjustment = 0xB1B0_AFBAu32.wrapping_sub(table_checksum(&out));
+    if let Some(bytes) = head_at.and_then(|at| out.get_mut(at + 8..at + 12)) {
+        bytes.copy_from_slice(&adjustment.to_be_bytes());
+    }
+    out
 }
 
 /// Writes glyph outlines as SVG path data, through `at` (glyph to page).
@@ -646,8 +897,9 @@ fn layout_on_paper(
                 let width = ems * size;
                 let pos = *pos * k;
                 grow(pos, DVec2::splat(width.max(*size)));
-                if let Some(font) = unicode.as_mut().filter(|font| font.needs_inter(text)) {
-                    let width = font.encode(text).1 * size;
+                if let Some(width) =
+                    unicode.as_mut().and_then(|font| font.needs_embedding(text).then(|| font.encode(text).1 * size))
+                {
                     let (base, frac) = anchor_offsets(*anchor);
                     let (sin, cos) = angle.sin_cos();
                     let along = DVec2::new(cos, sin);
@@ -857,13 +1109,40 @@ endstream",
         let (_, paper) = view_on_paper(&v, 100, 5.0);
         assert!((paper - DVec2::new(110.0, 60.0)).length() < 1e-9, "{paper}");
     }
-    /// The text a PDF reader extracts from each text object: Helvetica strings
-    /// as written, Inter strings decoded through the ToUnicode map.
-    fn pdf_texts(pdf: &[u8]) -> Vec<String> {
+    /// The data of the stream of object `number` (as stored, not decoded).
+    fn pdf_stream(pdf: &[u8], number: &str) -> Vec<u8> {
+        let find = |from: usize, needle: &[u8]| {
+            from + pdf[from..].windows(needle.len()).position(|w| w == needle).unwrap() + needle.len()
+        };
+        let head = find(0, format!("\n{number} 0 obj\n<< /Length ").as_bytes());
+        let end = pdf[head..].iter().position(|b| !b.is_ascii_digit()).unwrap() + head;
+        let length: usize = std::str::from_utf8(&pdf[head..end]).unwrap().parse().unwrap();
+        let start = find(head, b"stream\n");
+        pdf[start..start + length].to_vec()
+    }
+
+    /// The number of the object `key` refers to in the dictionary of object `number`.
+    fn pdf_reference(pdf: &[u8], number: &str, key: &str) -> String {
         let text = String::from_utf8_lossy(pdf);
+        let object = text.split_once(&format!("\n{number} 0 obj\n")).unwrap().1;
+        let dictionary = object.split_once("\nendobj").unwrap().0;
+        dictionary.split_once(&format!("{key} ")).unwrap().1.split(' ').next().unwrap().to_string()
+    }
+
+    /// The objects of the page's fonts, by resource name (`F1`, `F2`...).
+    fn pdf_fonts(pdf: &[u8]) -> Vec<(String, String)> {
+        let text = String::from_utf8_lossy(pdf);
+        let fonts = text.split_once("/Font << ").unwrap().1.split_once(" >>").unwrap().0;
+        let words: Vec<&str> = fonts.split(' ').collect();
+        words.chunks(4).map(|w| (w[0].trim_start_matches('/').to_string(), w[1].to_string())).collect()
+    }
+
+    /// The ToUnicode map of the composite font `object`: code to text.
+    fn pdf_to_unicode(pdf: &[u8], object: &str) -> std::collections::HashMap<String, String> {
+        let cmap = pdf_stream(pdf, &pdf_reference(pdf, object, "/ToUnicode"));
         let mut unicode = std::collections::HashMap::new();
         let mut in_map = false;
-        for line in text.lines() {
+        for line in String::from_utf8(cmap).unwrap().lines() {
             match line {
                 l if l.ends_with("beginbfchar") => in_map = true,
                 "endbfchar" => in_map = false,
@@ -880,18 +1159,71 @@ endstream",
                 _ => {}
             }
         }
+        unicode
+    }
+
+    /// The runs of each text object: font resource name and string (a
+    /// Helvetica string unescaped, or the hex codes of a composite font).
+    fn pdf_runs(pdf: &[u8]) -> Vec<Vec<(String, String)>> {
+        let text = String::from_utf8_lossy(pdf);
         let mut out = Vec::new();
         for line in text.lines().filter(|l| l.starts_with("BT ") && l.ends_with(" Tj ET")) {
-            let (_, string) = line.split_once(" Tm ").unwrap();
-            let string = string.trim_end_matches(" Tj ET");
-            if let Some(hex) = string.strip_prefix('<') {
-                let hex = hex.trim_end_matches('>');
-                out.push((0..hex.len() / 4).map(|i| unicode[&hex[4 * i..4 * i + 4]].as_str()).collect());
-            } else {
-                out.push(string[1..string.len() - 1].replace("\\(", "(").replace("\\)", ")"));
+            let mut runs = Vec::new();
+            let mut font = String::new();
+            for piece in line.trim_end_matches("ET").split(" Tj ").filter(|p| !p.trim().is_empty()) {
+                if let Some((before, after)) = piece.split_once(" Tf ") {
+                    font = before.rsplit_once('/').unwrap().1.split(' ').next().unwrap().to_string();
+                    let string = after.split_once(" Tm ").map_or(after, |(_, s)| s);
+                    runs.push((font.clone(), string.to_string()));
+                } else {
+                    runs.push((font.clone(), piece.to_string()));
+                }
             }
+            out.push(runs);
         }
         out
+    }
+
+    /// The text a PDF reader extracts from each text object: Helvetica strings
+    /// as written, composite font strings decoded through their ToUnicode maps.
+    fn pdf_texts(pdf: &[u8]) -> Vec<String> {
+        let fonts: std::collections::HashMap<String, String> = pdf_fonts(pdf).into_iter().collect();
+        let mut out = Vec::new();
+        for runs in pdf_runs(pdf) {
+            let mut line = String::new();
+            for (font, string) in runs {
+                if let Some(hex) = string.strip_prefix('<') {
+                    let unicode = pdf_to_unicode(pdf, &fonts[&font]);
+                    let hex = hex.trim_end_matches('>');
+                    line.extend((0..hex.len() / 4).map(|i| unicode[&hex[4 * i..4 * i + 4]].as_str()));
+                } else {
+                    line.push_str(&string[1..string.len() - 1].replace("\\(", "(").replace("\\)", ")"));
+                }
+            }
+            out.push(line);
+        }
+        out
+    }
+
+    /// The glyph ids the first text object sets in the composite font `font`
+    /// (through its CID to glyph map), and that font's embedded file, decoded.
+    fn pdf_glyphs(pdf: &[u8], font: &str) -> (Vec<u32>, Vec<u8>) {
+        let fonts: std::collections::HashMap<String, String> = pdf_fonts(pdf).into_iter().collect();
+        let cid_font = pdf_reference(pdf, &fonts[font], "/DescendantFonts").trim_start_matches('[').to_string();
+        let map = pdf_stream(pdf, &pdf_reference(pdf, &cid_font, "/CIDToGIDMap"));
+        let descriptor = pdf_reference(pdf, &cid_font, "/FontDescriptor");
+        let file = pdf_stream(pdf, &pdf_reference(pdf, &descriptor, "/FontFile2"));
+        let file = miniz_oxide::inflate::decompress_to_vec_zlib(&file).unwrap();
+        let runs = pdf_runs(pdf).into_iter().find(|runs| runs.iter().any(|(f, _)| f == font)).unwrap();
+        let mut glyphs = Vec::new();
+        for (_, string) in runs.iter().filter(|(f, _)| f == font) {
+            let hex = string.trim_matches(['<', '>']);
+            for i in 0..hex.len() / 4 {
+                let cid = usize::from_str_radix(&hex[4 * i..4 * i + 4], 16).unwrap();
+                glyphs.push(u32::from(u16::from_be_bytes([map[2 * cid], map[2 * cid + 1]])));
+            }
+        }
+        (glyphs, file)
     }
 
     /// Cyrillic text is drawn with the embedded Inter whatever the interface
@@ -906,9 +1238,112 @@ endstream",
             let pdf = to_pdf(&d, DVec2::new(100.0, 100.0));
             assert_eq!(pdf_texts(&pdf), ["Room", label]);
             let text = String::from_utf8_lossy(&pdf);
-            assert!(text.contains("/F1 5 0 R /F2 ") && text.contains("/BaseFont /Inter-Regular"), "{label}");
+            assert!(
+                text.contains("/F1 5 0 R /F2 ") && text.contains("+Inter-Regular /Encoding /Identity-H"),
+                "{label}"
+            );
             assert!(text.contains("BT 0.078 g /F1 3 Tf"), "Latin text keeps Helvetica");
         }
+    }
+
+    /// Issue #602: Romanian ă, ș, ț (outside WinAnsi) came out as `?`. They are
+    /// set in the embedded font: Identity-H codes whose ToUnicode entries give
+    /// back the letters, and whose glyphs are Inter's.
+    #[test]
+    fn pdf_keeps_romanian_text() {
+        use skrifa::MetadataProvider;
+        let label = "Bucătărie șț ĂȘȚ";
+        let mut drawing = Drawing2D::default();
+        drawing.text(DVec2::new(10.0, 10.0), label, 3.0);
+        let pdf = to_pdf(&drawing, DVec2::splat(100.0));
+        assert_eq!(pdf_texts(&pdf), [label]);
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(text.contains("/Encoding /Identity-H") && text.contains("/CIDToGIDMap "));
+        assert!(!text.lines().any(|l| l.starts_with("BT ") && l.contains('?')), "no `?` substitute");
+        for c in ['ă', 'ș', 'ț', 'Ă', 'Ș', 'Ț'] {
+            assert!(text.contains(&format!("> <{:04X}>\n", c as u32)), "ToUnicode maps a code to {c}");
+        }
+        let inter = skrifa::FontRef::new(INTER).unwrap();
+        let (glyphs, file) = pdf_glyphs(&pdf, "F2");
+        assert_eq!(glyphs.len(), label.chars().count());
+        for (c, glyph) in label.chars().zip(&glyphs) {
+            assert_eq!(Some(*glyph), inter.charmap().map(c).map(|g| g.to_u32()), "{c}");
+        }
+        // The embedded subset draws them.
+        let subset = skrifa::FontRef::new(&file).unwrap();
+        for (c, glyph) in label.chars().zip(&glyphs) {
+            assert_eq!(draws(&subset, skrifa::GlyphId::new(*glyph)), c != ' ', "{c}");
+        }
+    }
+
+    /// Whether glyph `glyph` of `font` has an outline.
+    fn draws(font: &skrifa::FontRef, glyph: skrifa::GlyphId) -> bool {
+        use skrifa::MetadataProvider;
+        use skrifa::instance::{LocationRef, Size};
+        let mut path = String::new();
+        let at = |x: f32, y: f32| DVec2::new(x as f64, y as f64);
+        let mut pen = GlyphPen { d: &mut path, at: &at };
+        let outline = font.outline_glyphs().get(glyph).unwrap();
+        outline
+            .draw(skrifa::outline::DrawSettings::unhinted(Size::new(1000.0), LocationRef::default()), &mut pen)
+            .unwrap();
+        !path.is_empty()
+    }
+
+    /// The number of glyphs of `font`.
+    fn glyph_count(font: &skrifa::FontRef) -> u16 {
+        let maxp = font.table_data(skrifa::Tag::new(b"maxp")).unwrap();
+        u16::from_be_bytes([maxp.as_bytes()[4], maxp.as_bytes()[5]])
+    }
+
+    /// The embedded font holds only the outlines of the glyphs used (and
+    /// keeps every glyph id), so a label costs a few kilobytes, not Inter's
+    /// 400 KB.
+    #[test]
+    fn pdf_embeds_a_subset_of_inter() {
+        use skrifa::MetadataProvider;
+        let mut drawing = Drawing2D::default();
+        drawing.text(DVec2::new(10.0, 10.0), "Bucătărie", 3.0);
+        // Ǻ is a composite glyph: its components come along.
+        drawing.text(DVec2::new(10.0, 20.0), "Ǻ ș", 3.0);
+        let pdf = to_pdf(&drawing, DVec2::splat(100.0));
+        assert!(pdf.len() < 40_000, "{} bytes", pdf.len());
+        let (_, file) = pdf_glyphs(&pdf, "F2");
+        let subset = skrifa::FontRef::new(&file).unwrap();
+        let inter = skrifa::FontRef::new(INTER).unwrap();
+        assert_eq!(glyph_count(&subset), glyph_count(&inter));
+        let drawn = |c: char| draws(&subset, inter.charmap().map(c).unwrap());
+        assert!("Bucătărieș".chars().all(drawn) && drawn('Ǻ'));
+        assert!(!drawn('Ж') && !drawn('Z'), "glyphs not used are left out");
+        // The file checks out: its checksum adjustment makes the whole sum the magic number.
+        assert_eq!(table_checksum(&file), 0xB1B0_AFBA);
+    }
+
+    /// Characters Inter lacks (ideographs) come from the system's CJK font
+    /// when it has TrueType outlines and allows embedding, as a second font
+    /// in the same line; otherwise they keep the `?` of old.
+    #[test]
+    fn pdf_embeds_cjk_from_a_system_font() {
+        use skrifa::MetadataProvider;
+        let label = "Sala 中文";
+        let mut drawing = Drawing2D::default();
+        drawing.text(DVec2::new(10.0, 10.0), label, 3.0);
+        let pdf = to_pdf(&drawing, DVec2::splat(100.0));
+        let font = crate::fonts::fallbacks()
+            .filter_map(|f| f.font_ref())
+            .filter(embeddable)
+            .position(|f| f.charmap().map('中').is_some());
+        let Some(face) = font else {
+            assert_eq!(pdf_texts(&pdf), ["Sala ??"]);
+            return;
+        };
+        assert_eq!(pdf_texts(&pdf), [label]);
+        let resource = format!("F{}", face + 3);
+        let runs: Vec<String> = pdf_runs(&pdf)[0].iter().map(|(font, _)| font.clone()).collect();
+        assert_eq!(runs, ["F2".to_string(), resource.clone()]);
+        let (glyphs, file) = pdf_glyphs(&pdf, &resource);
+        assert_eq!(glyphs.len(), 2);
+        assert!(file.len() < 2_000_000, "a subset, {} bytes", file.len());
     }
 
     #[test]
@@ -936,7 +1371,8 @@ endstream",
 
     #[test]
     fn pdf_keeps_legacy_fallbacks() {
-        for (label, fallback) in [("中文", "??"), ("A😀?", "A??")] {
+        // No fallback font has emoji; ideographs: `pdf_embeds_cjk_from_a_system_font`.
+        for (label, fallback) in [("A😀?", "A??"), ("\u{10FFFD}", "?")] {
             let mut drawing = Drawing2D::default();
             drawing.text(DVec2::new(10.0, 10.0), label, 3.0);
             let mut expected = Drawing2D::default();

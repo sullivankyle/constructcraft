@@ -41,7 +41,7 @@ ccad -p house.ccad --save run element_set id=57 'params={"shape": {"Gable": {"sl
 
 Objects merge field by field; arrays and plain values replace; `null` clears an optional value. `material_set`, `units_set` (shaped like `material_get`, `units_get`) work alike.
 
-**View graphics.** What a view shows and how is part of the view: `view_graphics_get` lists every category's visibility and overrides, the applied filters and the element overrides; `view_graphics_set` shows or hides a category and overrides its projection and cut lines (color, weight in paper mm, pattern), surface and cut fills (color, pattern), halftone and transparency; `element_override_set` and `element_hide_in_view` do the same for single elements in one view. Overrides are objects like `{"cut_lines": {"color": [255, 0, 0], "weight": 0.5, "pattern": "Dash"}, "cut_fill": {"pattern": "Solid", "color": [200, 200, 200]}, "halftone": true, "transparency": 0.4}`; they merge like `params` (`null` resets an attribute, `reset: true` starts over). They apply to plans, ceiling plans, elevations, sections, 3D views, sheets and PDF/SVG exports.
+**View graphics.** What a view shows and how is part of the view: `view_graphics_get` lists every category's visibility and overrides, the applied filters and the element overrides; `view_graphics_set` shows or hides a category and overrides its projection and cut lines (color, weight in paper mm, pattern), surface and cut fills (color, pattern), halftone and transparency; `element_override_set` and `element_hide_in_view` do the same for single elements in one view. Overrides are objects like `{"cut_lines": {"color": [255, 0, 0], "weight": 0.5, "pattern": "Dash"}, "cut_fill": {"pattern": "Solid", "color": [200, 200, 200]}, "halftone": true, "transparency": 0.4}`; they merge like `params` (`null` resets an attribute, `reset: true` starts over). They apply to plans, ceiling plans, elevations, sections, 3D views, sheets and PDF/SVG exports. The marks a view draws of other views have their own categories, which only show or hide them: `sectionmark` (section marks in plans), `elevationmark` (elevation markers in plans) and `calloutmark` (callouts in their parent views); `element_hide_in_view` with the id of a section, an elevation or a callout's view hides just that mark in that view (`view_graphics_get` lists them in `hidden_marks`).
 
 ```sh
 ccad -p house.ccad --save run view_graphics_set view=Térreo category=door visible=false
@@ -85,7 +85,7 @@ With `--lang ru` or `CCAD_LANG=ru`, measurements displayed in schedules, drawing
 
 **Drafting views.** `view_create` with `kind: "drafting"` makes a 2D view independent of the model (category `drafting`, 1:10 unless `scale` says otherwise): it draws no model geometry, only the elements placed in it — `text_create`, `dimension_create` (and the chain and ordinate forms), `cad_import` and `image_import` take it as their `view`. `view_get` shows its `scale` and `detail`, `view_set` changes them (it has no phase or visual style), and `view_graphics_set` hides or overrides its categories. It goes on sheets with `sheet_place_view` and exports with `view_export` (PNG, SVG, PDF, DXF) like other views; `view_delete` deletes what was drawn in it.
 
-**Callouts and detail views.** `callout_create` draws a callout in a floor plan, ceiling plan, section or elevation (`parent`): `rect` is two opposite corners in the parent's drawing coordinates (meters; `y` is the height in sections and elevations). It makes a detail view of that region (named `Detail N` unless `name` says otherwise, at `scale`, by default a standard scale about five times larger than the parent's: 1:10 under 1:50) of the parent's kind, so it stays live with the model: it follows the parent's level, section line or direction, shows the model as the parent does (phase, detail level, visual style, graphics) and is cropped to the rectangle, and its own detail lines, regions, detail components, texts and dimensions are drawn whole. With `drafting`, the callout points to that existing drafting view instead (no crop; one callout per drafting view). The parent draws the callout as a rectangle with rounded corners and a tag: the detail's number on its sheet over the sheet's number once it is placed, else the last word of its name over a dash. `view_get` shows `crop` (`[[min x, min y], [max x, max y]]`) and `callout` (`parent`, `parent_name`, `rect`, `drafting`); `view_set` `crop` moves or resizes a detail view's callout (they are one rectangle), crops any plan, section or elevation, or with `null` shows everything again (a callout needs its rectangle); for a drafting view a callout points to, it moves that callout. `callouts_list` lists the callouts drawn in a view, `callout_remove` removes a callout and keeps its view, `view_delete` of a detail view removes its callout, and deleting the parent leaves its details as ordinary cropped views. Plans do not draw a section's or elevation's detail view as another section or elevation mark. Files whose callouts point to missing views, or whose crops are not valid rectangles, are repaired on load.
+**Callouts and detail views.** `callout_create` draws a callout in a floor plan, ceiling plan, section or elevation (`parent`): `rect` is two opposite corners in the parent's drawing coordinates (meters; `y` is the height in sections and elevations). It makes a detail view of that region (named `Detail N` unless `name` says otherwise, at `scale`, by default a standard scale about five times larger than the parent's: 1:10 under 1:50) of the parent's kind, so it stays live with the model: it follows the parent's level, section line or direction, shows the model as the parent does (phase, detail level, visual style, graphics) and is cropped to the rectangle, and its own detail lines, regions, detail components, texts and dimensions are drawn whole. With `drafting`, the callout points to that existing drafting view instead (no crop; one callout per drafting view). The parent draws the callout as a rectangle with rounded corners and a tag: the detail's number on its sheet over the sheet's number once it is placed, else a dash over a dash. `view_get` shows `crop` (`[[min x, min y], [max x, max y]]`) and `callout` (`parent`, `parent_name`, `rect`, `drafting`); `view_set` `crop` moves or resizes a detail view's callout (they are one rectangle), crops any plan, section or elevation, or with `null` shows everything again (a callout needs its rectangle); for a drafting view a callout points to, it moves that callout. `callouts_list` lists the callouts drawn in a view, `callout_remove` removes a callout and keeps its view, `view_delete` of a detail view removes its callout, and deleting the parent leaves its details as ordinary cropped views. Plans do not draw a section's or elevation's detail view as another section or elevation mark. Files whose callouts point to missing views, or whose crops are not valid rectangles, are repaired on load.
 
 ```sh
 ccad -p house.ccad --save run callout_create parent="Ground Floor" rect=[[2,3],[5,6]] scale=20
@@ -338,7 +338,7 @@ A cross wing or bay is joined to the roof it meets with `roof_join` (`roof`, the
 
 ### Structural profiles
 
-Column and beam types are drawn and built with a structural profile: a standard parametric shape (`i`, `channel`, `rect_tube`, `cold_lipped_u`, `rect`…) of a material (`steel`, `cold_formed`, `timber`, `concrete`), or a sketch. `profile_catalog` lists the built-in series (W, HP, IPE, HEA, HEB, NBR 6355 cold-formed, sawn timber, glulam, SHS, RHS, CHS) and, with `series` (and `search`), their rows; `profile_import` copies rows into the project as profiles that remember their catalog entry (`on_clash`: `keep` the existing profile, the default, or `rename`). `profile_type_create` makes a column or beam type of a profile, with a material of its class; `type_set` changes a type's `profile` (a name, or `null` for its own section), `profile_rotation_deg` and `profile_mirror`. `profile_create`, `profile_set`, `profile_duplicate` and `profile_delete` (`replace_with`) edit profiles, whose types follow; `profile_get` gives the outline and section properties, `element_get` a column's or beam's `derived.section` (area, mass per meter, moments of inertia and moduli), and `analytical_model` each member's section. The members of an arc beam follow its arc: each has an `arc` (`bulge`, `center`, `radius`, `sweep` in degrees) and the arc's `length` (format 3); `arc_segments` (on `analytical_model` and `analytical_export`) writes each as that many straight members between nodes on the arc, for programs that take only straight members. Format 4 makes the model complete for analysis programs: each support node has its column's `base_support` (`fixed` or `pinned`: `column_create`'s `base_support`, or `element_set` with `{"base_support": "Pinned"}`) and its `restraint` (`[ux, uy, uz, rx, ry, rz]`, true where held), each section its profile `shape` and `material`, the document lists the members' `materials` with their `modulus`, `shear_modulus`, `poisson`, `density` and strengths (SI units, null where the material has none), states every unit in `units` and the axes of the section properties and restraints in `axes`; and a column top that only beams frame into ends on their axis, with no short member above the joint.
+Column and beam types are drawn and built with a structural profile: a standard parametric shape (`i`, `channel`, `rect_tube`, `cold_lipped_u`, `rect`…) of a material (`steel`, `cold_formed`, `timber`, `concrete`), or a sketch. `profile_catalog` lists the built-in series (W, HP, IPE, HEA, HEB, NBR 6355 cold-formed, sawn timber, glulam, SHS, RHS, CHS) and, with `series` (and `search`), their rows; `profile_import` copies rows into the project as profiles that remember their catalog entry (`on_clash`: `keep` the existing profile, the default, or `rename`). `profile_type_create` makes a column or beam type of a profile, with a material of its class; `type_set` changes a type's `profile` (a name, or `null` for its own section), `profile_rotation_deg` and `profile_mirror`. `profile_create`, `profile_set`, `profile_duplicate` and `profile_delete` (`replace_with`) edit profiles, whose types follow; `profile_get` gives the outline and section properties, `element_get` a column's or beam's `derived.section` (area, mass per meter, moments of inertia and moduli), and `analytical_model` each member's section. The members of an arc beam follow its arc: each has an `arc` (`bulge`, `center`, `radius`, `sweep` in degrees) and the arc's `length` (format 3); `arc_segments` (on `analytical_model` and `analytical_export`) writes each as that many straight members between nodes on the arc, for programs that take only straight members. Format 4 makes the model complete for analysis programs: each support node has its column's `base_support` (`fixed` or `pinned`: `column_create`'s `base_support`, or `element_set` with `{"base_support": "Pinned"}`) and its `restraint` (`[ux, uy, uz, rx, ry, rz]`, true where held), each section its profile `shape` and `material`, the document lists the members' `materials` with their `modulus`, `shear_modulus`, `poisson`, `density` and strengths (SI units, null where the material has none), states every unit in `units` and the axes of the section properties and restraints in `axes`; and a column top that only beams frame into ends on their axis, with no short member above the joint. Format 5 puts an annular-sector column's node on its section's centroid (off its insertion point, the middle of the section's box), and an arc beam framed into a column whose axis is off its arc keeps its arc: it ends at the point of the arc nearest the axis, and a member of `kind` `link` (`rigid: true`, null `type`, `section` and `material`) joins that point to the column's node.
 
 ```text
 {"command": "profile_import", "args": {"series": "IPE", "designations": ["IPE 200"]}}
@@ -591,6 +591,41 @@ Arguments and results are JSON: objects are tables with string keys, arrays are 
 
 **The sandbox.** Scripts run in a restricted Lua: the `table`, `string`, `math`, `utf8` and `coroutine` libraries and the base functions, without `io`, `os`, `debug`, `package`, `require`, `load`, `dofile` or `loadfile`. A script reaches the project only through commands, and files only through the commands that read or write them. For the date and time, run the query command `clock_now`: `ccad.run("clock_now", {})` returns the computer's local time as `iso` (`2026-11-28T16:45:00-08:00`), `date` (`2026-11-28`), `time` (`16:45`), `second`, `offset` (`-08:00`) and `zone` (such as `America/Los_Angeles`, or `ccad.null` when the system's time zone cannot be read, the values then being UTC), plus `utc` (`2026-11-29T00:45:00Z`) and `unix` (seconds since 1970). Plugins need no permission for it: it only reads the clock. A run has a budget of 500 million Lua instructions, 60 seconds and 256 MB of memory (string functions count by the size of their text, pattern matching by its steps, and `string.rep` and `string.gsub` make at most 16 MB); past them it stops with a `script` error (catching that error with `pcall` does not keep the script going). Each command a script runs is its own undo step.
 
+## Python scripts
+
+`ccad python <file>` runs a Python script over the session, with the same arguments, output and commands as a [Lua script](#lua-scripts). The interpreter is [RustPython](https://rustpython.github.io/), built into ConstructCraft: nothing needs to be installed. The script calls commands with `ccad.run`, whose arguments are a dict, keyword arguments or both; its arguments are the dict `ccad.args`; what it prints goes to standard output, and the value it leaves in its global `result` is printed as JSON.
+
+[`examples/small_house.py`](../examples/small_house.py) is the small house of the Lua example in Python:
+
+```python
+w = ccad.args.get("width", 8)
+d = ccad.args.get("depth", 6)
+corners = [[0, 0], [w, 0], [w, d], [0, d]]
+outer = [ccad.run("wall_create", start=corners[i], end=corners[(i + 1) % 4], height=2.8)["id"] for i in range(4)]
+ccad.run("door_create", wall=outer[0], offset=w / 4)
+…
+result = {"rooms": len(ccad.run("elements_list", category="room"))}
+```
+
+```sh
+ccad --save-as house.ccad python examples/small_house.py width=10 depth=7
+```
+
+The `ccad` module (a global, and `import ccad` works too):
+
+| | |
+|---|---|
+| `ccad.run(name, args=None, **kwargs)` | runs a command and returns its result; raises `ccad.CommandError` (`e.code`, `e.message`) if it fails |
+| `ccad.try_run(name, args=None, **kwargs)` | the same, but returns `(result, None)` or `(None, {"code": …, "message": …})` (`try` is a Python keyword) |
+| `ccad.commands()`, `ccad.describe(name)` | the catalog, as in Lua |
+| `ccad.args` | the script's arguments, a dict |
+| `ccad.json.encode(v)`, `ccad.json.decode(s)` | JSON text to and from Python values |
+| `ccad.version`, `ccad.api` | the ConstructCraft version and the plugin API version |
+
+Arguments and results are JSON: `None` is `null`, dicts are objects (with string keys), lists and tuples are arrays, integers must fit in 64 bits and floats be finite. A command error the script does not catch fails it with the command's own code.
+
+**The sandbox.** The interpreter has no access to the computer: no `open`, no `os`, `sys`, `io`, `socket` or `subprocess`; Python code may import `math`, `cmath`, `itertools`, `ccad` and, in plugins, the plugin's own modules, and nothing else (the rest of Python's standard library is not built in). A run has 60 seconds; past them the script is interrupted with a `script` error, and if it does not stop (a loop inside one library call) it is given up and the command fails anyway. Recursion stops at 1000 calls (`RecursionError`), and sequences or strings too large to make raise `MemoryError`; there is no other memory limit, as there is for Lua. Each command a script runs is its own undo step.
+
 ## Visual programming graphs
 
 A graph (`.ccgraph`, JSON) is a set of nodes joined by wires and run as a
@@ -657,7 +692,7 @@ minimal graph:
 
 ## Plugins
 
-A plugin is a folder with a `plugin.toml` manifest and Lua code that adds commands to the catalog. Its commands are listed and run like the built-in ones, by `ccad run`, scripts, Lua scripts and MCP agents, and are named `<plugin id>__<command>` (two underscores, which built-in names never contain).
+A plugin is a folder with a `plugin.toml` manifest and Lua or [Python](#python-plugins) code that adds commands to the catalog. Its commands are listed and run like the built-in ones, by `ccad run`, scripts, Lua scripts and MCP agents, and are named `<plugin id>__<command>` (two underscores, which built-in names never contain).
 
 ```sh
 ccad --plugins examples/plugins commands                # the catalog, with the plugins' commands
@@ -713,6 +748,29 @@ ccad.command {
 - **These rules hold for everything a command runs:** the engine checks every command run while a plugin command runs (its scope), also the nodes of a graph it runs with `graph_run`; a graph's `plugin_data_set` node for another plugin's id is refused like a direct `ccad.run`. Lua scripts the user runs (`ccad lua`) are not restricted.
 - **The sandbox** is that of [Lua scripts](#lua-scripts), with the budget counted per command; each plugin has its own Lua state, which keeps its variables between commands. `require("a.b")` loads `a/b.lua` from the plugin's folder (once; files outside the folder are refused), and `ccad.plugin` holds its `id`, `name` and `version`. `ccad.run` works only while a command runs, not while the plugin loads.
 - **Permissions** are granted by whoever loads the plugin: `ccad --plugins` grants what the manifest asks for, since you named the folder. `files` lets its commands work with any file; `tools` (API 2) lets them run the external programs the user chooses for its tools ([External programs](#external-programs)).
+
+### Python plugins
+
+A plugin can be written in Python: its manifest names a `.py` main file (`main = "main.py"`), which registers commands with `ccad.command` and handlers with `ccad.on`, as a call or as a decorator. The command's name defaults to the function's and its description to the docstring; `params`, `kind` and `title` are those of Lua. `import name` loads `name.py` from the plugin's folder (once).
+
+```python
+import geometry   # geometry.py in the plugin's folder
+
+@ccad.command(kind="edit", title="Box walls", params={
+    "properties": {"w": {"type": "number"}, "h": {"type": "number"}},
+    "required": ["w", "h"],
+})
+def box_walls(args):
+    """Four walls around a box."""
+    for a, b in geometry.box(args["w"], args["h"]):
+        ccad.run("wall_create", start=list(a), end=list(b))
+
+@ccad.on("model_changed")
+def changed(event):
+    ccad.data.set(None, {"last": event["command"]})
+```
+
+Python plugins have what API 2 gives Lua plugins (buttons, settings in `ccad.settings`, translations, parameter hints, exporters and importers, `ccad.data`, events, the `files` permission) and the [Python sandbox](#python-scripts), with each command's time counted as in Lua (5 seconds for an event handler); `ccad.plugin` holds its `id`, `name` and `version`. Each plugin keeps its interpreter, and its variables, between commands. `ccad.file`, external programs (`tools`), the network and catalogs are only for Lua plugins for now: a Python plugin that asks for them is refused.
 
 ### Plugin API 2: buttons, settings, translations and data
 

@@ -1683,7 +1683,7 @@ pub fn title(state: &AppState) -> String {
 /// The sketch's own ribbon (in the component environment): its title over its groups.
 pub fn ribbon(ui: &mut Ui, state: &mut AppState) {
     let title = title(state);
-    ui.horizontal(|ui| {
+    crate::title_bar::row(ui, &crate::title_bar::title(state), |ui| {
         ui.label(theme::title(title));
     });
     ui.add_space(4.0);

@@ -8,7 +8,7 @@
 //!
 //! A mark's texts are templates whose `{Field}`s (see
 //! [`crate::title_block::field_parts`]) are `Number` (the drawing's number on
-//! its sheet, else its letter), `Sheet` (its sheet's number, else a dash),
+//! its sheet, else a dash), `Sheet` (its sheet's number, else a dash),
 //! `Name` (the view's name) and `Letter` (the last word of its name).
 
 use crate::grid::BubbleEnds;

@@ -23,6 +23,7 @@ Usage:
   ccad [options] script <file|-> [level=<id|name>]
                                       run a script of commands
   ccad [options] lua <file|-> [args]  run a Lua script
+  ccad [options] python <file|-> [args]  run a Python script
   ccad [options] graph <file> [inputs] run a visual programming graph (.ccgraph)
   ccad [options] plugins              list the plugins loaded with --plugins
   ccad plugins install <zip> <folder> install a plugin archive into a plugins folder
@@ -647,8 +648,10 @@ fn main() -> ExitCode {
             print(&json!(results));
             ExitCode::SUCCESS
         }
-        "lua" => {
-            let Some((file, args)) = rest.split_first() else { return usage_error("lua needs a file (or -)") };
+        "lua" | "python" => {
+            let Some((file, args)) = rest.split_first() else {
+                return usage_error(&format!("{sub} needs a file (or -)"));
+            };
             let source = match read_input(file) {
                 Ok(t) => t,
                 Err(e) => return usage_error(&e),
@@ -662,7 +665,12 @@ fn main() -> ExitCode {
                 Err(e) => return fail(&e),
             };
             let name = if file == "-" { "stdin" } else { file.as_str() };
-            let out = cc_plugins::run_script(&mut s, &source, name, args, cc_plugins::ScriptOptions::default());
+            let options = cc_plugins::ScriptOptions::default();
+            let out = if sub == "python" {
+                cc_plugins::run_python_script(&mut s, &source, name, args, options)
+            } else {
+                cc_plugins::run_script(&mut s, &source, name, args, options)
+            };
             flush_messages(&mut s);
             for line in &out.output {
                 println!("{line}");

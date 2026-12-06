@@ -8,7 +8,8 @@
 //! and a bounded response; every failure is silent (logged) and reported as
 //! "could not check" only when the user asked. Automatic checks can be turned
 //! off in the About dialog, and the environment variable [`NO_CHECK_ENV`]
-//! turns every check off (CI and tests). Version comparison and the response
+//! turns every check off (CI and tests). The Microsoft Store package never
+//! checks (the Store updates it; see [`store_install`]). Version comparison and the response
 //! parsing are pure functions, tested without a network.
 
 use crate::t;
@@ -95,6 +96,14 @@ pub enum Outcome {
     Failed,
     /// Checks are turned off by [`NO_CHECK_ENV`].
     Disabled,
+    /// This copy comes from the Microsoft Store, which updates it: the app never checks.
+    Store,
+}
+
+/// Whether this copy is the Microsoft Store package (the Store updates it).
+pub fn store_install() -> bool {
+    static STORE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *STORE.get_or_init(|| crate::update_install::this_install() == crate::update_install::InstallKind::Store)
 }
 
 /// The version of this build.
@@ -234,19 +243,29 @@ pub fn plan(release: &Release) -> Option<Plan> {
 impl Updates {
     /// Start an automatic check if one is due (`enabled`: the preference is on).
     pub fn start_if_due(&mut self, ctx: &egui::Context, enabled: bool) {
-        if !disabled_by_env() && auto_check_due(enabled, self.last_check, now()) {
+        if !disabled_by_env() && !store_install() && auto_check_due(enabled, self.last_check, now()) {
             self.start(ctx, false);
         }
     }
 
     /// Start a check (`manual`: the user asked, so the result is reported).
     pub fn start(&mut self, ctx: &egui::Context, manual: bool) {
+        self.start_on(ctx, manual, store_install());
+    }
+
+    /// [`Updates::start`], `store`: on the Microsoft Store package, where nothing is
+    /// fetched and a check the user asked for says that the Store updates the app.
+    fn start_on(&mut self, ctx: &egui::Context, manual: bool, store: bool) {
         if let Some((_, asked)) = &mut self.pending {
             *asked |= manual;
             return;
         }
         if manual {
             self.report = None;
+        }
+        if store {
+            self.finish(Outcome::Store, manual);
+            return;
         }
         // Tests never reach the network.
         if disabled_by_env() || cfg!(test) {
@@ -503,6 +522,18 @@ mod tests {
         assert!(!updates.checking());
         assert_eq!(updates.report, Some(Outcome::Disabled));
         assert_eq!(updates.last_check, None);
+    }
+
+    #[test]
+    fn the_store_package_never_checks() {
+        let ctx = egui::Context::default();
+        let mut updates = Updates::default();
+        updates.start_on(&ctx, false, true);
+        assert_eq!((updates.report.as_ref(), updates.available.as_ref()), (None, None), "no notice");
+        updates.start_on(&ctx, true, true);
+        assert!(!updates.checking());
+        assert_eq!(updates.report, Some(Outcome::Store), "asked for: the Store updates the app");
+        assert_eq!((updates.last_check, updates.available.as_ref()), (None, None), "nothing was fetched");
     }
 
     /// A newer release keeps its packages, but only links to this repository's releases.

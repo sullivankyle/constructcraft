@@ -52,7 +52,7 @@ pub fn show(ctx: &Context, state: &mut AppState) {
     let response = crate::dialog::Dialog::new("type-editor", t!("dlg-type")).width(width).show(
         ctx,
         |ui| {
-            header(ui, state, &ty);
+            ui.scope(|ui| header(ui, state, &ty));
             ui.add_space(6.0);
             ui.label(theme::muted(t!("type-parameters")).size(12.0));
             egui::Frame::new().stroke(egui::Stroke::new(1.0, PALETTE.border)).show(ui, |ui| {
@@ -82,22 +82,47 @@ pub fn show(ctx: &Context, state: &mut AppState) {
     }
 }
 
-/// Family (category), type selector and the Duplicate / Rename buttons.
+/// Width of `text` on one line in the body font of `ui`.
+fn text_width(ui: &Ui, text: &str) -> f32 {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    ui.painter().layout_no_wrap(text.to_owned(), font, PALETTE.text).size().x
+}
+
+/// Category, the type selector and the Duplicate / Rename buttons: labels in one column, the
+/// selector beside Duplicate and Rename under it, both buttons as wide as the longer label so
+/// neither wraps.
 fn header(ui: &mut Ui, state: &mut AppState, ty: &ElementType) {
+    const ROW_H: f32 = 24.0;
+    const GAP: f32 = 10.0;
     let tid = ty.id;
     let category = ty.category();
-    egui::Grid::new("type-header").num_columns(3).striped(false).spacing([10.0, 8.0]).show(ui, |ui| {
-        ui.label(theme::muted(t!("type-category")));
-        ui.label(RichText::new(actions::t_category(category)).color(PALETTE.text));
-        ui.label("");
-        ui.end_row();
+    let (category_label, type_label) = (t!("type-category"), t!("type-type"));
+    let (duplicate_label, rename_label) = (t!("type-duplicate"), t!("type-rename"));
+    let label_w = text_width(ui, &category_label).max(text_width(ui, &type_label)) + 4.0;
+    let pad = 2.0 * ui.spacing().button_padding.x + 8.0;
+    let button_w = (text_width(ui, &duplicate_label).max(text_width(ui, &rename_label)) + pad).max(96.0);
+    let field_w = (ui.available_width() - label_w - button_w - 2.0 * GAP - 2.0).max(160.0).floor();
+    // A cell of the header, `width` wide and one row high, its content left-aligned and centered vertically.
+    let cell = |ui: &mut Ui, width: f32, text: RichText| {
+        let size = egui::vec2(width, ROW_H);
+        ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_size(size);
+            ui.add(egui::Label::new(text).truncate())
+        });
+    };
+    let label = |ui: &mut Ui, text: &str| cell(ui, label_w, theme::muted(text));
+    let button = |ui: &mut Ui, text: &str| ui.add(egui::Button::new(text).min_size(egui::vec2(button_w, ROW_H)));
+    ui.spacing_mut().item_spacing = egui::vec2(GAP, 6.0);
 
-        ui.label(theme::muted(t!("type-type")));
-        let button_w = 110.0;
-        let field_w = (ui.available_width() - button_w - 12.0).max(200.0);
+    ui.horizontal(|ui| {
+        label(ui, &category_label);
+        cell(ui, field_w, RichText::new(actions::t_category(category)).color(PALETTE.text));
+    });
+    ui.horizontal(|ui| {
+        label(ui, &type_label);
         match state.dialogs.type_rename.take() {
             Some(mut name) => {
-                let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(field_w));
+                let r = ui.add_sized([field_w, ROW_H], egui::TextEdit::singleline(&mut name));
                 // Focus once: the user may then click another field, which
                 // confirms the name.
                 let starting = std::mem::take(&mut state.dialogs.type_rename_focus);
@@ -131,17 +156,21 @@ fn header(ui: &mut Ui, state: &mut AppState, ty: &ElementType) {
                 }
             }
         }
-        ui.vertical(|ui| {
-            if ui.add_sized([button_w, 24.0], egui::Button::new(t!("type-duplicate"))).clicked() {
-                duplicate(state, ty);
-            }
-            if ui.add_sized([button_w, 24.0], egui::Button::new(t!("type-rename"))).clicked() {
+        if button(ui, &duplicate_label).clicked() {
+            duplicate(state, ty);
+        }
+    });
+    // Under Duplicate: both end at the right edge of the selector's row.
+    ui.allocate_ui_with_layout(
+        egui::vec2(label_w + field_w + button_w + 2.0 * GAP, ROW_H),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            if button(ui, &rename_label).clicked() {
                 state.dialogs.type_rename = Some(ty.name.clone());
                 state.dialogs.type_rename_focus = true;
             }
-        });
-        ui.end_row();
-    });
+        },
+    );
 }
 
 /// Copy the type under a new name; selected instances of it switch to the copy.

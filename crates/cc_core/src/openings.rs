@@ -35,6 +35,8 @@ pub struct OpeningNames {
     pub niche: String,
     /// The depth of a niche.
     pub depth: String,
+    /// The component of wall openings (see [`wall_opening_def`]).
+    pub wall_opening: String,
     /// The components of windows that open (see [`Self::window_for`]).
     pub casement: String,
     pub double_casement: String,
@@ -81,6 +83,7 @@ impl OpeningNames {
             window: n("tpl-comp-window"),
             niche: n("tpl-comp-niche"),
             depth: param("tpl-param-depth"),
+            wall_opening: n("tpl-comp-wall-opening"),
             casement: n("tpl-comp-window-casement"),
             double_casement: n("tpl-comp-window-double"),
             top_hung: n("tpl-comp-window-top-hung"),
@@ -305,6 +308,28 @@ pub fn niche_def(names: &OpeningNames, (width, height, depth, sill): (f64, f64, 
             operation: WindowOperation::Fixed,
             door_operation: DoorOperation::SingleSwingLeft,
             depth: d.clone(),
+        })),
+        ..Default::default()
+    }
+}
+
+/// A wall opening: a plain hole `width` wide and `height` tall through its
+/// wall, its bottom `sill` above the wall's base, with no door, window or
+/// frame in it. It has no pieces: the wall's faces end at its jambs.
+pub fn wall_opening_def(names: &OpeningNames, (width, height, sill): (f64, f64, f64)) -> ComponentDef {
+    let (w, h) = (&names.width, &names.height);
+    ComponentDef {
+        kind: ComponentKind::WallOpening,
+        params: vec![length(w, width), length(h, height), length(&names.sill, sill)],
+        items: Vec::new(),
+        opening: Some(Box::new(HostOpening {
+            width: w.clone(),
+            height: h.clone(),
+            sill: names.sill.clone(),
+            own_symbol: false,
+            operation: WindowOperation::Fixed,
+            door_operation: DoorOperation::SingleSwingLeft,
+            depth: String::new(),
         })),
         ..Default::default()
     }

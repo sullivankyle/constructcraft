@@ -1148,12 +1148,7 @@ fn template_form(ui: &mut Ui, state: &mut AppState, t: cc_core::ViewTemplate, ac
         ui.label(t!("prop-scale"));
         let mut scale = t.scale;
         let system = state.project().measurement_system();
-        let label = |s: u32| cc_core::scale::label(system, s);
-        egui::ComboBox::from_id_salt(("tpl-scale", id)).selected_text(label(scale)).show_ui(ui, |ui| {
-            for &s in cc_core::scale::choices(system) {
-                ui.selectable_value(&mut scale, s, label(s));
-            }
-        });
+        crate::scale_picker::show(ui, ("template", id), system, &mut scale);
         if scale != t.scale {
             set.scale = Some(scale.into());
         }

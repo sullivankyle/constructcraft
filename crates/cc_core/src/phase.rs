@@ -254,6 +254,9 @@ impl Category {
                 | Category::BarTag
                 | Category::Tag
                 | Category::ViewMark
+                | Category::SectionMark
+                | Category::ElevationMark
+                | Category::CalloutMark
                 | Category::DetailComponent
                 | Category::Grid
                 | Category::Level
@@ -268,7 +271,9 @@ impl Category {
 /// wall of a wall framing, the member of a connection, the cap of a pile.
 pub fn phase_host(e: &Element) -> Option<ElementId> {
     match &e.kind {
-        ElementKind::Door(h) | ElementKind::Window(h) | ElementKind::Niche(h) => Some(h.host),
+        ElementKind::Door(h) | ElementKind::Window(h) | ElementKind::Niche(h) | ElementKind::WallOpening(h) => {
+            Some(h.host)
+        }
         ElementKind::Rebar(r) => Some(r.host),
         ElementKind::Pad(p) => Some(p.host),
         ElementKind::Valve(v) => Some(v.host),

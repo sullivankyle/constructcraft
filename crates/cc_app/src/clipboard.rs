@@ -120,9 +120,7 @@ fn paste_with(state: &mut AppState, delta: DVec2, level: Option<LevelId>) {
     state.selection = new.into_iter().collect();
 }
 
-/// The clipboard as drawn in `view` on `level`: a scratch copy of the
-/// project holding only the clipboard (plus the walls of lone doors and
-/// windows, which are not drawn).
+/// The clipboard as drawn in `view` on `level`, built once per paste.
 fn preview(state: &mut AppState, view: ViewId, level: LevelId) -> Option<(Rc<Drawing2D>, BTreeSet<ElementId>, DVec2)> {
     if let Some(p) = &state.clipboard.preview
         && p.view == view
@@ -131,8 +129,24 @@ fn preview(state: &mut AppState, view: ViewId, level: LevelId) -> Option<(Rc<Dra
         return Some((p.drawing.clone(), p.ids.clone(), p.anchor));
     }
     let target = target_view(state);
-    let mut project = state.project().clone();
-    let elements = &state.clipboard.elements;
+    let (drawing, copied, anchor) = ghost(state.project(), &state.clipboard.elements, view, level, target)?;
+    state.clipboard.preview = Some(Preview { view, level, drawing: drawing.clone(), ids: copied.clone(), anchor });
+    Some((drawing, copied, anchor))
+}
+
+/// `elements` (a copy set, see [`cc_core::Project::copy_set`]) as drawn in
+/// `view` on `level`: a scratch copy of the project holding only them (plus
+/// the walls of lone doors and windows, which are not drawn), with the
+/// center of their linework, the point that follows the cursor. Detailing
+/// shows in `target` when given.
+pub(crate) fn ghost(
+    project: &cc_core::Project,
+    elements: &[Element],
+    view: ViewId,
+    level: LevelId,
+    target: Option<ViewId>,
+) -> Option<(Rc<Drawing2D>, BTreeSet<ElementId>, DVec2)> {
+    let mut project = project.clone();
     let copied: BTreeSet<ElementId> = elements.iter().map(|e| e.id).collect();
     let hosts: Vec<Element> = elements
         .iter()
@@ -165,9 +179,7 @@ fn preview(state: &mut AppState, view: ViewId, level: LevelId) -> Option<(Rc<Dra
     });
     let (lo, hi) =
         pts.fold(None, |acc: Option<(DVec2, DVec2)>, p| Some(acc.map_or((p, p), |(lo, hi)| (lo.min(p), hi.max(p)))))?;
-    let anchor = (lo + hi) * 0.5;
-    state.clipboard.preview = Some(Preview { view, level, drawing: drawing.clone(), ids: copied.clone(), anchor });
-    Some((drawing, copied, anchor))
+    Some((drawing, copied, (lo + hi) * 0.5))
 }
 
 /// Paste tool: the clipboard follows the cursor (its center on the snapped

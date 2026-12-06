@@ -11,6 +11,7 @@ mod events;
 mod files;
 mod lua;
 mod process;
+mod python;
 mod scope;
 mod store;
 mod testing;

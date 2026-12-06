@@ -128,6 +128,60 @@ fn pat_files_import_and_hatch_section_cuts() {
     );
 }
 
+/// Issue #557: the cut of a long slab is hatched end to end, whatever the
+/// pattern, never only its first part.
+#[test]
+fn long_cuts_are_hatched_end_to_end() {
+    let mut s = Session::default();
+    let slab = run(&mut s, "floor_create", json!({"boundary": [[0, 0], [100, 0], [100, 10], [0, 10]]}))["id"]
+        .as_u64()
+        .unwrap();
+    let section =
+        run(&mut s, "view_create", json!({"kind": "section", "start": [-5.0, 5.0], "end": [105.0, 5.0]}))["id"]
+            .as_u64()
+            .unwrap();
+    run(&mut s, "view_set", json!({"view": section, "scale": 20}));
+    let materials: Vec<String> = run(&mut s, "materials_list", json!({}))
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["name"].as_str().unwrap().to_string())
+        .collect();
+    // Where the cut runs across the view, from its heavy outline.
+    let d = s.drawing(cc_core::ViewId(section)).unwrap();
+    let xs: Vec<f64> = d
+        .prims
+        .iter()
+        .filter_map(|p| match p {
+            Prim::Line { a, b, style: LineStyle::Cut, element: Some(e), .. } if e.0 == slab => Some([a.x, b.x]),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let (x0, x1) = xs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| (lo.min(*x), hi.max(*x)));
+    assert!((x1 - x0 - 100.0).abs() < 1e-6, "{x0} {x1}");
+    for pattern in ["Earth", "Sand", "Concrete", "Crosshatch", "Brick", "Insulation"] {
+        for m in &materials {
+            run(
+                &mut s,
+                "material_set",
+                json!({"material": m, "values": {"graphics": {"cut": {"foreground": pattern, "background": "None"}}}}),
+            );
+        }
+        let lines = hatch_lines(&mut s, section, slab);
+        // Pattern lines cross every meter of the cut.
+        let mut filled = [false; 100];
+        let meter = |x: f64| ((x - x0).floor().max(0.0) as usize).min(99);
+        for (a, b) in &lines {
+            for f in &mut filled[meter(a.x.min(b.x))..=meter(a.x.max(b.x))] {
+                *f = true;
+            }
+        }
+        let empty: Vec<usize> = (0..100).filter(|i| !filled[*i]).collect();
+        assert!(empty.is_empty(), "{pattern}: {} lines, empty meters {empty:?}", lines.len());
+    }
+}
+
 #[test]
 fn patterns_are_created_changed_exported_and_deleted_with_a_replacement() {
     let mut s = Session::default();

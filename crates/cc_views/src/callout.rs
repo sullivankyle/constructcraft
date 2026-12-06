@@ -39,13 +39,15 @@ impl CalloutHandle {
     }
 }
 
-/// The marks of the callouts drawn in `view`, each listed in `d.callouts`.
+/// The marks of the callouts drawn in `view`, each listed in `d.callouts`;
+/// those the view's graphics hide are left out.
 pub(crate) fn marks(d: &mut Drawing2D, project: &Project, view: &View) {
     if !view.kind.croppable() {
         return;
     }
     let k = f64::from(view.scale.max(1)) / 1000.0;
-    for detail in project.callouts_in(view.id) {
+    let shown = |detail: &View| view.graphics.shows_mark(cc_core::Category::CalloutMark, detail.id);
+    for detail in project.callouts_in(view.id).filter(|v| shown(v)) {
         let Some(rect) = detail.callout_rect().filter(|r| r.is_valid()) else { continue };
         let (number, sheet) = crate::plan::section_labels(project, detail);
         let handle = mark(d, rect, k, (&number, &sheet));

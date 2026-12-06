@@ -30,8 +30,10 @@ pub(crate) fn view_out(s: &Session, id: ViewId) -> Value {
 /// `drafting` (a 2D view independent of the model, showing only the text,
 /// dimensions and imported drawings placed in it; 1:10 by default), `schedule` (with `category`), `panel_diagram` (with `panel`: the
 /// single-line diagram and load schedule of a distribution board; default
-/// the only board) or `sheet` (A3, ANSI B in imperial projects, numbered after the others, with
-/// the first title block type).
+/// the only board) or `sheet` (with the paper and title block of the last sheet created and
+/// the next number in its numbering, `E-01` → `E-02`; the first sheet is A3, ANSI B in
+/// imperial projects, numbered `A101`, with the first title block type; `size`, `number`
+/// and `title_block` choose them).
 #[derive(Debug, Deserialize, Serialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct ViewCreate {
@@ -66,10 +68,56 @@ pub struct ViewCreate {
     /// Distribution board element id, for a panel diagram.
     #[serde(default)]
     pub panel: Option<u64>,
+    /// Sheets: paper, `"A0"`…`"A4"`, `"ANSI A"`…`"ANSI E"`, `"ARCH A"`…`"ARCH E1"`, `"ARCH E"`,
+    /// or `{width, height}` in millimeters (50 to 5000) (default: that of the last sheet created).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<super::sheets::SizeArg>,
+    /// Sheets: the sheet number, not used by another sheet (default: the next in the
+    /// numbering of the last sheet created).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<String>,
+    /// Sheets: the title block type (id or name), or `null` for none (default: that of
+    /// the last sheet created).
+    #[serde(default, deserialize_with = "refs::nullable", skip_serializing_if = "Option::is_none")]
+    pub title_block: Option<Option<Ref>>,
 }
 
 fn count(p: &Project, c: ViewCategory) -> usize {
     p.views_of(c).count()
+}
+
+/// The kind of the sheet created last (the highest id), if any.
+fn last_sheet(p: &Project) -> Option<&ViewKind> {
+    p.views.values().rev().map(|v| &v.kind).find(|k| matches!(k, ViewKind::Sheet { .. }))
+}
+
+/// The sheet numbered `number` (trimmed), if any.
+fn sheet_with_number(p: &Project, number: &str) -> Option<ViewId> {
+    let number = number.trim();
+    p.views.values().find(|v| matches!(&v.kind, ViewKind::Sheet { number: n, .. } if n.trim() == number)).map(|v| v.id)
+}
+
+/// The number of a new sheet: the one after the last sheet created's
+/// (`E-01` → `E-02`, `A099` → `A100`: its prefix and its trailing number plus
+/// one, as many digits at least), skipping numbers in use. Without a last
+/// sheet, or when its number does not end in digits, `A101` onward.
+pub(crate) fn next_sheet_number(p: &Project) -> String {
+    let last = match last_sheet(p) {
+        Some(ViewKind::Sheet { number, .. }) => number.trim(),
+        _ => "",
+    };
+    let digits = last.len() - last.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    let (prefix, tail) = last.split_at_checked(last.len() - digits).unwrap_or((last, ""));
+    let (prefix, start, width) = match tail.parse::<u64>() {
+        Ok(n) if digits > 0 && digits <= 18 => (prefix, n + 1, digits),
+        _ => ("A", count(p, ViewCategory::Sheet) as u64 + 101, 0),
+    };
+    // One of the first `sheets + 1` candidates is free.
+    let candidates = count(p, ViewCategory::Sheet) as u64 + 1;
+    (start..start.saturating_add(candidates))
+        .map(|n| format!("{prefix}{n:0width$}"))
+        .find(|n| sheet_with_number(p, n).is_none())
+        .unwrap_or_else(|| format!("{prefix}{start:0width$}"))
 }
 
 impl Command for ViewCreate {
@@ -78,6 +126,9 @@ impl Command for ViewCreate {
     fn run(self, s: &mut Session) -> Result<Value> {
         let p = s.project();
         let given_scale = self.scale.as_ref().map(ScaleArg::ratio).transpose()?;
+        if self.kind != "sheet" && (self.size.is_some() || self.number.is_some() || self.title_block.is_some()) {
+            return Err(EngineError::invalid("size, number and title_block are for sheets"));
+        }
         let (name, scale, kind, tx) = match self.kind.as_str() {
             "floor_plan" | "ceiling_plan" => {
                 let level = refs::level_or_first(p, self.level.as_ref())?;
@@ -212,14 +263,46 @@ impl Command for ViewCreate {
                 (name, 50, ViewKind::Diagram { panel: board.id }, t!("tx-new-view"))
             }
             "sheet" => {
-                let n = count(p, ViewCategory::Sheet) + 101;
-                let size = SheetSize::default_for(p.measurement_system());
+                // The last sheet created sets the paper, title block and numbering.
+                let last = last_sheet(p);
+                let (mut size, portrait, mut title_block) = match last {
+                    Some(ViewKind::Sheet { size, portrait, title_block, .. }) => {
+                        let tb = match title_block {
+                            Some(t) if p.title_blocks().contains(t) => Some(*t),
+                            Some(_) => p.title_blocks().first().copied(),
+                            None => None,
+                        };
+                        (*size, *portrait, tb)
+                    }
+                    _ => (SheetSize::default_for(p.measurement_system()), false, p.title_blocks().first().copied()),
+                };
+                if let Some(arg) = &self.size {
+                    size = arg.size()?;
+                }
+                match &self.title_block {
+                    Some(Some(r)) => title_block = Some(super::sheets::title_block_type(p, r)?),
+                    Some(None) => title_block = None,
+                    None => {}
+                }
+                let number = match self.number.as_deref().map(str::trim) {
+                    Some("") => return Err(EngineError::invalid("the sheet number is empty")),
+                    Some(n) => {
+                        if let Some(other) = sheet_with_number(p, n) {
+                            return Err(EngineError::invalid(format!(
+                                "the sheet number '{n}' is already used by {}",
+                                sheet_label(p, other)
+                            )));
+                        }
+                        n.to_string()
+                    }
+                    None => next_sheet_number(p),
+                };
                 let kind = ViewKind::Sheet {
-                    number: format!("A{n}"),
+                    number,
                     size,
-                    portrait: false,
+                    portrait,
                     viewports: Vec::new(),
-                    title_block: p.title_blocks().first().copied(),
+                    title_block,
                     fields: Default::default(),
                     issue_date: String::new(),
                 };

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/cc_core", "crates/cc_geom", "crates/cc_views", "crates/cc_render", "crates/cc_raytracing", "crates/cc_ifc", "crates/cc_cad", "crates/cc_skp", "crates/cc_rvt", "crates/cc_script", "crates/cc_engine", "crates/cc_plugins", "crates/cc_cli", "crates/cc_app", "tools/api_doc"]
 
 [workspace.package]
-version = "0.15.0"
+version = "0.16.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 authors = ["Francis Rebouças <francisreboucas@gmail.com>"]
@@ -40,6 +40,8 @@ draco-core = { version = "2.4.0", default-features = false, features = ["encoder
 bytemuck = { version = "1.25.2", features = ["derive"] }
 thiserror = "2"
 serde_json = "1"
+# Fields a patch would drop as unknown (cc_engine), reported instead.
+serde_ignored = "0.1"
 schemars = "1"
 log = "0.4"
 sys-locale = "0.3.2"
@@ -72,6 +74,22 @@ sort-raytracing = "0.1.1"
 
 # Lua scripts and plugins (cc_plugins): Lua 5.4 built from source (MIT), no system Lua.
 mlua = { version = "0.11", features = ["lua54", "vendored", "serde"] }
+# Python scripts and plugins (cc_script, feature `python`): RustPython (MIT), pure Rust, built
+# without its host environment (no files, OS or network for Python code).
+rustpython-vm = { version = "0.6", default-features = false, features = ["compiler"] }
+rustpython-stdlib = { version = "0.6", default-features = false, features = ["compiler"] }
+# rustpython-vm 0.6.0 does not build on Windows unless this crate's `ctypes` is on (its WMI code
+# uses it); only the Windows build turns it on (it needs no system libffi there).
+rustpython-host_env = { version = "0.6", features = ["ctypes"] }
+# rustpython-codegen 0.6.0 does not build with 0.16.10 of RustPython's ruff fork (a breaking
+# change in a patch release): held at 0.16.5.
+rustpython-ruff_python_ast = "=0.16.5"
+rustpython-ruff_text_size = "=0.16.5"
+rustpython-ruff_python_parser = "=0.16.5"
+rustpython-ruff_python_trivia = "=0.16.5"
+rustpython-ruff_source_file = "=0.16.5"
+# pymath 0.2.0 (rustpython-stdlib's math) asks for any 0.x and builds only with the 0.12 the VM uses.
+malachite-bigint = "=0.12.0"
 # Plugin manifests (cc_plugins), the version already in the lock file.
 toml = { version = "1.1.8", default-features = false, features = ["parse", "serde"] }
 

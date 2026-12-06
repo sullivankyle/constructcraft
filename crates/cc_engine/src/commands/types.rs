@@ -46,9 +46,14 @@ pub(crate) fn validate(def: &ComponentDef) -> Result<()> {
         return Err(EngineError::invalid(problem));
     }
     // Doors and windows are checked in a wall 15 cm thick, and need their opening.
-    if matches!(def.kind, cc_core::ComponentKind::Door | cc_core::ComponentKind::Window) && def.opening_size().is_none()
+    if matches!(
+        def.kind,
+        cc_core::ComponentKind::Door | cc_core::ComponentKind::Window | cc_core::ComponentKind::WallOpening
+    ) && def.opening_size().is_none()
     {
-        return Err(EngineError::invalid("a door or window needs an opening with a positive width and height"));
+        return Err(EngineError::invalid(
+            "a door, window or wall opening needs an opening with a positive width and height",
+        ));
     }
     if def.kind == cc_core::ComponentKind::Niche && (def.opening_size().is_none() || def.opening_depth().is_none()) {
         return Err(EngineError::invalid("a niche needs an opening with a positive width, height and depth"));
@@ -488,6 +493,7 @@ pub fn starter_def(kind: ComponentKind) -> Option<ComponentDef> {
         ComponentKind::Door => cc_core::openings::door_def(&names(), 0.8, 2.1, ""),
         ComponentKind::Window => cc_core::openings::window_def(&names(), 1.2, 1.2, 1.0, ""),
         ComponentKind::Niche => cc_core::openings::niche_def(&names(), (0.6, 0.6, 0.1, 0.9)),
+        ComponentKind::WallOpening => cc_core::openings::wall_opening_def(&names(), (0.9, 2.1, 0.0)),
         ComponentKind::TitleBlock | ComponentKind::Detail => return None,
     })
 }

@@ -326,7 +326,7 @@ pub(crate) fn marks(
             // Picked on the arrow's body, clear of the marker's circle.
             d.interior_arrows.push(crate::InteriorArrow { view, center: base + look * (r * 0.8), radius: r * 0.9 });
             let (drawing, sheet) = crate::plan::section_labels(project, v);
-            let label = if sheet == "-" { number.to_string() } else { drawing };
+            let label = if sheet == crate::plan::UNPLACED { number.to_string() } else { drawing };
             d.text_at(text, label, NUMBER_SIZE_MM, crate::Anchor::Center, 0.0);
         }
     }

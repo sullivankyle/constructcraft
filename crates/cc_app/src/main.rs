@@ -35,6 +35,7 @@ mod gpu;
 mod graph_ui;
 mod graphics_dialog;
 mod grid_frame_ui;
+mod group_ui;
 mod home;
 mod i18n;
 mod icons;
@@ -81,6 +82,7 @@ mod region_ui;
 mod render_ui;
 mod ribbon;
 mod run_section_ui;
+mod scale_picker;
 mod schedule_ui;
 mod section_mark;
 mod settings;
@@ -103,6 +105,7 @@ mod tag_type_ui;
 mod text_tool;
 mod theme;
 mod thumbnails;
+mod title_bar;
 mod title_block_env;
 mod tools;
 mod truss_ui;
@@ -147,6 +150,12 @@ fn main() -> eframe::Result<()> {
         .with_min_inner_size([900.0, 600.0])
         .with_title("ConstructCraft")
         .with_icon(app_icon());
+    // The app draws its own title bar (`title_bar.rs`): the window has no
+    // system one; on macOS the system buttons stay, over the app's row.
+    #[cfg(not(target_os = "macos"))]
+    let viewport = viewport.with_decorations(false);
+    #[cfg(target_os = "macos")]
+    let viewport = viewport.with_fullsize_content_view(true).with_titlebar_shown(false).with_title_shown(false);
     // The Wayland app id / X11 class names the desktop file (packaging/linux),
     // so desktops show its icon. eframe keeps its settings under the same
     // (lowercased) folder name on Linux, so nothing moves.

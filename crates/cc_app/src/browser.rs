@@ -1,6 +1,7 @@
 //! Project Browser: the tree of views, schedules and sheets, grouped as the
 //! project's browser organization says (`cc_core::browser`): by view type
-//! alone, or by the criteria of the scheme in use.
+//! alone, or by the criteria of the scheme in use; then the project's
+//! groups of elements, by name (see [`crate::group_ui`]).
 
 use crate::actions;
 use crate::i18n::tr;
@@ -49,6 +50,7 @@ pub fn body(ui: &mut Ui, state: &mut AppState) {
         ui.add_space(4.0);
         let tree = state.project().browser_tree();
         nodes(ui, state, &tree, &mut Vec::new(), &mut Vec::new());
+        groups(ui, state);
         ui.add_space(6.0);
     });
 }
@@ -110,6 +112,66 @@ fn nodes(ui: &mut Ui, state: &mut AppState, list: &[Node], path: &mut Vec<GroupK
             }
         }
         lasts.pop();
+    }
+}
+
+/// The Groups node, while the project has groups: one row per group (name
+/// and member count). A click selects the group; its menu selects, places,
+/// edits, renames, ungroups or deletes it.
+fn groups(ui: &mut Ui, state: &mut AppState) {
+    let mut list: Vec<(cc_core::GroupId, String, usize)> =
+        state.project().groups.iter().map(|(id, g)| (*id, g.name.clone(), g.members.len())).collect();
+    if list.is_empty() {
+        return;
+    }
+    list.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
+    let id = ui.make_persistent_id("browser-groups");
+    let mut open = ui.data_mut(|d| *d.get_persisted_mut_or(id, true));
+    let label = format!("{}  ", t!("browser-groups"));
+    let row = tree_row(ui, &[], Some(open), Icon::Group, &label, Some(list.len()), false);
+    if row.clicked() {
+        open = !open;
+    }
+    ui.data_mut(|d| d.insert_persisted(id, open));
+    if !open {
+        return;
+    }
+    let selected = crate::group_ui::selected(state);
+    let n = list.len();
+    for (i, (g, name, count)) in list.into_iter().enumerate() {
+        let label = format!("{name}  ");
+        let r = tree_row(ui, &[i + 1 == n], None, Icon::Group, &label, Some(count), selected == Some(g));
+        if r.clicked() {
+            crate::group_ui::select(state, g);
+        }
+        r.context_menu(|ui| {
+            if ui.button(t!("browser-select")).clicked() {
+                crate::group_ui::select(state, g);
+                ui.close();
+            }
+            let place = ui.add_enabled(state.active_level().is_some(), egui::Button::new(t!("action-place-group")));
+            if place.on_disabled_hover_text(t!("msg-plan-only")).clicked() {
+                crate::group_ui::start_place(state, g);
+                ui.close();
+            }
+            if ui.button(t!("action-edit-group")).clicked() {
+                crate::group_ui::edit(state, g);
+                ui.close();
+            }
+            if ui.button(format!("{}…", t!("browser-rename"))).clicked() {
+                crate::group_ui::open_rename(state, g);
+                ui.close();
+            }
+            if ui.button(t!("action-ungroup")).clicked() {
+                crate::group_ui::ungroup(state, g);
+                ui.close();
+            }
+            ui.separator();
+            if ui.button(t!("browser-delete")).clicked() {
+                crate::group_ui::delete(state, g);
+                ui.close();
+            }
+        });
     }
 }
 

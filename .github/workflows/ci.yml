@@ -45,6 +45,22 @@ jobs:
       # nextest does not run doctests
       - run: cargo test --workspace --doc --locked
 
+  # The Microsoft Store package: the manifest template fills and makeappx (which validates it)
+  # packs it. Placeholder executables and identity: no Rust build, a few seconds.
+  msix:
+    name: Microsoft Store package (manifest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - shell: pwsh
+        run: |
+          $bin = Join-Path $env:RUNNER_TEMP bin
+          New-Item -ItemType Directory -Force $bin | Out-Null
+          foreach ($exe in 'constructcraft.exe', 'ccad.exe') { Set-Content (Join-Path $bin $exe) 'placeholder' }
+          ./packaging/windows/build-msix.ps1 -Version v0.0.0-ci -BinDir $bin -IdentityName ConstructCraft.CiCheck `
+            -Publisher 'CN=ConstructCraft CI' -PublisherDisplayName ConstructCraft `
+            -OutFile (Join-Path $env:RUNNER_TEMP 'constructcraft-ci.msixupload')
+
   rvt:
     name: Revit import (rvt feature)
     runs-on: ubuntu-24.04
@@ -93,6 +109,7 @@ jobs:
           cargo run --locked -p cc_ifc --example export_ifc -- crates/cc_ifc/tests/fixtures/connections.ccad target/ifc/connections.ifc
           cargo run --locked -p cc_ifc --example export_ifc -- crates/cc_ifc/tests/fixtures/wall_profiles.ccad target/ifc/wall_profiles.ifc
           cargo run --locked -p cc_ifc --example export_ifc -- crates/cc_ifc/tests/fixtures/spline_walls.ccad target/ifc/spline_walls.ifc
+          cargo run --locked -p cc_ifc --example export_ifc -- crates/cc_ifc/tests/fixtures/slanted_walls.ccad target/ifc/slanted_walls.ifc
           cargo run --locked -p cc_ifc --example export_ifc -- crates/cc_ifc/tests/fixtures/attached_walls.ccad target/ifc/attached_walls.ifc
           cargo run --locked -p cc_ifc --example export_ifc -- crates/cc_ifc/tests/fixtures/pipes.ccad target/ifc/pipes.ifc
           cargo run --locked -p cc_ifc --example export_ifc -- crates/cc_ifc/tests/fixtures/classes.ifc target/ifc/classes.ifc
@@ -112,6 +129,7 @@ jobs:
           python scripts/validate_ifc.py target/ifc/connections.ifc
           python scripts/validate_ifc.py target/ifc/wall_profiles.ifc
           python scripts/validate_ifc.py target/ifc/spline_walls.ifc
+          python scripts/validate_ifc.py target/ifc/slanted_walls.ifc
           python scripts/validate_ifc.py target/ifc/attached_walls.ifc
           python scripts/validate_ifc.py target/ifc/pipes.ifc
           python scripts/validate_ifc.py target/ifc/classes.ifc

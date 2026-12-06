@@ -122,6 +122,8 @@ pub struct Dialogs {
     pub material_library: Option<crate::material_library_dialog::MaterialLibraryDialog>,
     /// *Structure → Grid Frame*.
     pub grid_frame: Option<crate::grid_frame_ui::GridFrameDialog>,
+    /// Rename Group.
+    pub group_rename: Option<crate::group_ui::RenameDialog>,
     /// *Structure → Steel Building*.
     pub steel_building: Option<crate::steel_building_ui::SteelBuildingDialog>,
     /// *Structure → Light Steel Frame / Wood Frame*.
@@ -303,6 +305,8 @@ pub struct AppState {
     pub project_open: bool,
     /// Recently opened or saved projects, most recent first.
     pub recent: Vec<std::path::PathBuf>,
+    /// Component files recently opened from the home screen or saved, most recent first.
+    pub recent_components: Vec<std::path::PathBuf>,
     /// The app preferences (saved with eframe; see `preferences.rs`).
     pub prefs: crate::preferences::Preferences,
     /// Update checks and the notice of a newer release.
@@ -320,8 +324,12 @@ pub struct AppState {
     pub job: Option<crate::jobs::Job>,
     /// Samples whose thumbnail was already requested this session.
     pub requested_samples: std::collections::BTreeSet<&'static str>,
+    /// Component files of the home screen whose thumbnail was already requested this session.
+    pub requested_components: std::collections::BTreeSet<std::path::PathBuf>,
     /// Cut or copied elements of this document.
     pub clipboard: crate::clipboard::Clipboard,
+    /// The group being edited and the preview of the group being placed.
+    pub groups: crate::group_ui::Groups,
     /// Command of the views' zoom button (the last one chosen from its menu).
     pub zoom_default: crate::canvas::ZoomCommand,
     /// Value field open over a view (dimension values).
@@ -424,6 +432,7 @@ impl AppState {
             show_home: false,
             project_open: true,
             recent: Vec::new(),
+            recent_components: Vec::new(),
             prefs: Default::default(),
             updates: Default::default(),
             plugins: Default::default(),
@@ -433,7 +442,9 @@ impl AppState {
             thumbnail_jobs: Vec::new(),
             job: None,
             requested_samples: Default::default(),
+            requested_components: Default::default(),
             clipboard: Default::default(),
+            groups: Default::default(),
             zoom_default: Default::default(),
             seen_selection: Default::default(),
             graph: Default::default(),
@@ -481,6 +492,7 @@ impl AppState {
         textures.append(&mut self.textures_to_free);
         let generation = self.generation + 1;
         let recent = std::mem::take(&mut self.recent);
+        let recent_components = std::mem::take(&mut self.recent_components);
         let updates = std::mem::take(&mut self.updates);
         let plugins = std::mem::take(&mut self.plugins);
         // The loaded plugins stay with the new document.
@@ -489,11 +501,13 @@ impl AppState {
         let ribbon_collapsed = self.ribbon_collapsed;
         let jobs = std::mem::take(&mut self.thumbnail_jobs);
         let requested = std::mem::take(&mut self.requested_samples);
+        let requested_components = std::mem::take(&mut self.requested_components);
         // The macro editor keeps its text; the run was on the old document.
         let mut macro_editor = std::mem::take(&mut self.macro_editor);
         macro_editor.reset_run();
         *self = Self::new(doc);
         self.recent = recent;
+        self.recent_components = recent_components;
         self.updates = updates;
         self.plugins = plugins;
         if opened {
@@ -505,6 +519,7 @@ impl AppState {
         self.ribbon_collapsed = ribbon_collapsed;
         self.thumbnail_jobs = jobs;
         self.requested_samples = requested;
+        self.requested_components = requested_components;
         self.macro_editor = macro_editor;
         self.textures_to_free = textures;
         self.generation = generation;
@@ -606,8 +621,8 @@ impl AppState {
     /// selection goes back to the tab shown before, if Modify is still shown.
     pub fn follow_selection(&mut self) {
         if self.selection != self.seen_selection {
-            // Picking one member of a group picks the whole group.
-            if self.tool == Tool::Select {
+            // Picking one member of a group picks the whole group (in Edit Group, a member alone).
+            if self.tool == Tool::Select && crate::group_ui::editing(self).is_none() {
                 let whole = self.project().with_groups(self.selection.iter().copied());
                 if whole != self.selection {
                     self.selection = whole;
@@ -760,12 +775,17 @@ impl AppState {
         }
         .category();
         let id = self.session.doc.edit(name, |e| {
-            let mark =
-                if matches!(category, cc_core::Category::Door | cc_core::Category::Window | cc_core::Category::Niche) {
-                    e.project().next_mark(category)
-                } else {
-                    String::new()
-                };
+            let mark = if matches!(
+                category,
+                cc_core::Category::Door
+                    | cc_core::Category::Window
+                    | cc_core::Category::Niche
+                    | cc_core::Category::WallOpening
+            ) {
+                e.project().next_mark(category)
+            } else {
+                String::new()
+            };
             let id = ElementId(e.alloc_id());
             e.add_element(cc_core::Element {
                 id,

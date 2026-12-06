@@ -7,7 +7,7 @@
 //! millimeters at the view scale.
 
 use crate::{Anchor, Drawing2D, LineStyle, format};
-use cc_core::bar_tag::{BarTag, DEFAULT_TEXT_SIZE};
+use cc_core::bar_tag::{BarTag, DEFAULT_TEXT_SIZE, TagMarks};
 use cc_core::{ElementId, ElementKind, Project, RebarLayout, TypeData, View};
 use cc_geom::ModelGeometry;
 use cc_geom::bar_marks::BarMarks;
@@ -59,12 +59,54 @@ fn spacing_text(meters: f64) -> String {
     if format::imperial() { format::meters(meters) } else { format::trimmed(meters * 100.0, 1) }
 }
 
+/// A mark split into its text and its trailing number (`N12` → (`N`, 12)).
+fn numbered(mark: &str) -> Option<(&str, u64)> {
+    let digits = mark.len() - mark.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    if digits == 0 {
+        return None;
+    }
+    let (text, number) = mark.split_at(mark.len() - digits);
+    Some((text, number.parse().ok()?))
+}
+
+/// Marks in natural order, runs of three or more consecutive numbers with
+/// the same text joined by an en dash: `N25, N35–N48`; two in a row stay
+/// apart (`N3, N4`).
+pub fn mark_list(marks: &[&str]) -> String {
+    let mut sorted: Vec<&str> = marks.to_vec();
+    sorted.sort_by(|a, b| cc_geom::bar_marks::natural(a, b));
+    sorted.dedup();
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < sorted.len() {
+        let mut j = i;
+        while let (Some(a), Some(b)) =
+            (sorted.get(j).and_then(|m| numbered(m)), sorted.get(j + 1).and_then(|m| numbered(m)))
+        {
+            if a.0 != b.0 || a.1.checked_add(1) != Some(b.1) {
+                break;
+            }
+            j += 1;
+        }
+        match j - i {
+            0 => out.push(sorted[i].to_string()),
+            1 => out.extend([sorted[i].to_string(), sorted[j].to_string()]),
+            _ => out.push(format!("{}–{}", sorted[i], sorted[j])),
+        }
+        i = j + 1;
+    }
+    out.join(", ")
+}
+
 /// The text of `tag`: its parts, from the tagged set's bars (in `geom`)
 /// and their `marks`; `None` when the set has no bars there.
 pub fn text(project: &Project, geom: &ModelGeometry, marks: &BarMarks, tag: &BarTag) -> Option<String> {
     let set = geom.rebar.get(&tag.set)?;
     let parts = tag.parts;
     let mut out: Vec<String> = Vec::new();
+    if !tag.prefix.is_empty() {
+        out.push(tag.prefix.clone());
+    }
     let mut lead = String::new();
     if tag.multiplier > 1 {
         lead = format!("{}x", tag.multiplier);
@@ -77,8 +119,14 @@ pub fn text(project: &Project, geom: &ModelGeometry, marks: &BarMarks, tag: &Bar
     }
     if parts.mark {
         let of_set = marks.of_set(tag.set);
-        if let Some(first) = of_set.first() {
-            out.push(if of_set.len() > 1 { format!("{}+", first.mark) } else { first.mark.clone() });
+        match (tag.marks, of_set.first()) {
+            (_, None) => {}
+            (TagMarks::All, Some(_)) if of_set.len() > 1 => {
+                out.push(mark_list(&of_set.iter().map(|m| m.mark.as_str()).collect::<Vec<_>>()))
+            }
+            (_, Some(first)) => {
+                out.push(if of_set.len() > 1 { format!("{}+", first.mark) } else { first.mark.clone() })
+            }
         }
     }
     if parts.diameter {
@@ -98,6 +146,9 @@ pub fn text(project: &Project, geom: &ModelGeometry, marks: &BarMarks, tag: &Bar
             (0, _) => {}
             _ => out.push("C=var".into()),
         }
+    }
+    if !tag.suffix.is_empty() {
+        out.push(tag.suffix.clone());
     }
     Some(out.join(" "))
 }
@@ -151,5 +202,18 @@ pub fn bar_tags(d: &mut Drawing2D, project: &Project, geom: &ModelGeometry, view
             let dot = (0..16).map(|i| end + DVec2::from_angle(i as f64 / 16.0 * std::f64::consts::TAU) * r);
             d.fill(dot.collect(), DOT_FILL, Some(id));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mark_list;
+
+    #[test]
+    fn mark_lists_join_runs_of_three_or_more() {
+        assert_eq!(mark_list(&["N48", "N36", "N35", "N25", "N37"]), "N25, N35–N37, N48");
+        assert_eq!(mark_list(&["N4", "N3"]), "N3, N4");
+        assert_eq!(mark_list(&["N10", "N9", "N11", "A1", "N9"]), "A1, N9–N11");
+        assert_eq!(mark_list(&["X", "N1"]), "N1, X");
     }
 }

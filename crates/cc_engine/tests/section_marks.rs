@@ -93,10 +93,10 @@ fn a_section_head_shows_its_drawing_and_sheet_numbers() {
         json!({"kind": "section", "name": "Corte A", "start": [0.0, 0.0], "end": [8.0, 0.0]}),
     );
     let section = ViewId(out["id"].as_u64().unwrap());
-    // On no sheet: its letter over a dash.
+    // On no sheet: a dash over a dash, never a word of its name (#574).
     let t = texts(&mut s, plan);
-    assert_eq!(t.iter().filter(|x| *x == "A").count(), 2, "{t:?}");
-    assert!(t.iter().any(|x| x == "-"));
+    assert!(!t.iter().any(|x| x == "A"), "{t:?}");
+    assert_eq!(t.iter().filter(|x| *x == "-").count(), 4, "{t:?}");
     // On a sheet: the drawing's number over the sheet's.
     let sheet = run(&mut s, "view_create", json!({"kind": "sheet"}));
     run(&mut s, "sheet_place_view", json!({"sheet": sheet["id"], "view": section.0}));

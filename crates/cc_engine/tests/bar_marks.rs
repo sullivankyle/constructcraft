@@ -625,3 +625,53 @@ fn partition_mark_and_grade_go_through_ifc() {
     let _ = std::fs::remove_file(path);
     let _ = std::fs::remove_file(again);
 }
+
+/// A tag of a set with several marks writes every mark with `marks: all`,
+/// runs of consecutive numbers joined, and a prefix and suffix frame the
+/// text, so the layers of a mesh read apart; bad values are refused.
+#[test]
+fn bar_tags_list_every_mark_and_take_a_prefix_and_suffix() {
+    let mut s = Session::default();
+    let circle = json!([{"kind": "circle", "center": [0, 0], "radius": 2.0}]);
+    let slab = id(&run(&mut s, "floor_create", json!({"curves": circle})));
+    let sets = ids(&run(&mut s, "slab_rebar_create", json!({"slabs": [slab], "spacing": 0.15, "max_length": 0})));
+    let set = sets[0];
+    let marks: Vec<String> = run(&mut s, "element_get", json!({"id": set}))["derived"]["marks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m.as_str().unwrap().to_string())
+        .collect();
+    assert!(marks.len() > 3, "{marks:?}");
+    let plan = s.project().views.values().find(|v| v.is_plan()).map(|v| v.id.0).unwrap();
+    let first = run(&mut s, "bar_tag_create", json!({"view": plan, "set": set, "position": [0, 0]}));
+    let first_text = first["derived"]["text"].as_str().unwrap().to_string();
+    assert!(first_text.contains(&format!("{}+", marks[0])), "{first_text}");
+    let all = run(
+        &mut s,
+        "bar_tag_create",
+        json!({"view": plan, "set": set, "position": [0, 0.5], "marks": "all", "prefix": "INF", "suffix": "x"}),
+    );
+    let refs: Vec<&str> = marks.iter().map(String::as_str).collect();
+    let list = cc_views::bar_tags::mark_list(&refs);
+    let text = all["derived"]["text"].as_str().unwrap();
+    assert!(text.starts_with("INF ") && text.ends_with(" x"), "{text}");
+    assert!(text.contains(&list) && !text.contains('+'), "{text} / {list}");
+    // Every mark of the set is in the list, one run or one by one.
+    let numbers: Vec<u64> = marks.iter().map(|m| m.trim_start_matches('N').parse().unwrap()).collect();
+    let (lo, hi) = (*numbers.iter().min().unwrap(), *numbers.iter().max().unwrap());
+    assert!(list.contains(&format!("N{lo}")) && list.contains(&format!("N{hi}")), "{list}");
+    // The fields go through element_set; bad values are refused.
+    let tag = id(&first);
+    let changed = run(&mut s, "element_set", json!({"id": tag, "params": {"marks": "all", "suffix": "SUP"}}));
+    assert_eq!(changed["derived"]["text"].as_str().unwrap(), text.replace("INF ", "").replace(" x", " SUP"));
+    let back = run(&mut s, "element_set", json!({"id": tag, "params": {"marks": "first", "suffix": ""}}));
+    assert_eq!(back["derived"]["text"].as_str().unwrap(), first_text);
+    for bad in [
+        json!({"view": plan, "set": set, "position": [0, 0], "marks": "some"}),
+        json!({"view": plan, "set": set, "position": [0, 0], "prefix": "two\nlines"}),
+        json!({"view": plan, "set": set, "position": [0, 0], "suffix": "S".repeat(40)}),
+    ] {
+        assert_eq!(fails(&mut s, "bar_tag_create", bad), ErrorCode::InvalidArguments);
+    }
+}

@@ -11,9 +11,15 @@
 //! filters beat the element's phase status overrides (see [`crate::phase`]),
 //! which beat the category. An element is hidden when it is hidden in the
 //! view, its category is hidden, or any matching filter hides it.
+//!
+//! The marks a view draws of other views (sections and elevations in plans,
+//! callouts in their parents) belong to no element: their categories
+//! ([`Category::is_view_mark`]) only show or hide them, and
+//! [`ViewGraphics::hidden_marks`] hides single ones by their view.
 
 use crate::{
-    Category, ElementId, FilterId, LayerFunction, MepDiscipline, Pattern, ScheduleField, TemplateId, View, ViewKind,
+    Category, ElementId, FilterId, LayerFunction, MepDiscipline, Pattern, ScheduleField, TemplateId, View, ViewId,
+    ViewKind,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -295,6 +301,10 @@ pub struct ViewGraphics {
     /// Elements hidden in this view.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub hidden: BTreeSet<ElementId>,
+    /// Views whose marks (section or elevation marks, callouts) are hidden
+    /// in this view (#574).
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub hidden_marks: BTreeSet<ViewId>,
 }
 
 impl ViewGraphics {
@@ -304,6 +314,20 @@ impl ViewGraphics {
 
     pub fn category(&self, c: Category) -> CategoryGraphics {
         self.categories.get(&c).copied().unwrap_or_default()
+    }
+
+    /// Whether this view draws the mark of `view`, of `category` (see
+    /// [`View::mark_category`]): its category is shown and it is not hidden.
+    pub fn shows_mark(&self, category: Category, view: ViewId) -> bool {
+        self.category(category).visible && !self.hidden_marks.contains(&view)
+    }
+
+    /// Drop hidden marks of views that are missing or draw no mark
+    /// (`marked`); returns how many.
+    pub fn repair_hidden_marks(&mut self, marked: &dyn Fn(ViewId) -> bool) -> usize {
+        let before = self.hidden_marks.len();
+        self.hidden_marks.retain(|v| marked(*v));
+        before - self.hidden_marks.len()
     }
 
     /// Set a category's graphics (dropping the entry when it is the default).
@@ -668,6 +692,7 @@ impl ViewTemplate {
         let mut graphics = view.graphics.clone();
         graphics.elements.clear();
         graphics.hidden.clear();
+        graphics.hidden_marks.clear();
         let mut t = Self {
             id,
             name,
@@ -772,6 +797,7 @@ impl ViewTemplate {
         levels: &[crate::LevelId],
     ) -> usize {
         let mut n = self.graphics.repair(filters, Some(&|_| false));
+        n += self.graphics.repair_hidden_marks(&|_| false);
         if self.phase_filter.is_some_and(|f| !phase_filters.contains_key(&f)) {
             self.phase_filter = None;
             n += 1;

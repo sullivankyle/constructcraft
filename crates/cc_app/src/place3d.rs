@@ -267,6 +267,7 @@ pub(crate) fn ghost_edges(
     let kind = match category {
         Category::Door => ElementKind::Door(hosted),
         Category::Niche => ElementKind::Niche(hosted),
+        Category::WallOpening => ElementKind::WallOpening(hosted),
         _ => ElementKind::Window(hosted),
     };
     let element = cc_core::Element {

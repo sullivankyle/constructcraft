@@ -25,6 +25,7 @@ draco-core.workspace = true
 sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+serde_ignored.workspace = true
 schemars.workspace = true
 sys-locale.workspace = true
 jiff.workspace = true

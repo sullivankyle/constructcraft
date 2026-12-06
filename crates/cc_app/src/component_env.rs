@@ -415,7 +415,7 @@ pub fn ribbon(ui: &mut Ui, state: &mut AppState) {
     }
     use crate::commands::UiCommand::*;
     let title = component(state).map(|(name, _)| name).unwrap_or_default();
-    ui.horizontal(|ui| {
+    crate::title_bar::row(ui, &crate::title_bar::title(state), |ui| {
         ui.label(theme::title(t!("comp-env-title", "name" => title)));
     });
     ui.add_space(4.0);

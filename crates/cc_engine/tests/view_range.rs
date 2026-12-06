@@ -109,12 +109,13 @@ fn dense_levels_get_a_range_in_order() {
 fn a_plan_without_a_range_draws_only_its_own_level() {
     let (mut s, levels, column, beam) = tower();
     let first = plan_of(&s, levels[1]);
-    // As before ranges (a plan of an older file): the column of the ground
-    // floor is not in the first floor's plan.
+    // As before ranges (a plan of an older file): the beam of the ground
+    // floor is not in the first floor's plan; the column that rises through
+    // it is, cut (upstream #573).
     run(&mut s, "view_range_set", json!({"views": [first], "clear": true}));
     assert_eq!(range_of(&s, first), None);
     assert_eq!(run(&mut s, "view_get", json!({"view": first}))["range"], Value::Null);
-    assert!(lines(&mut s, first, column).is_empty());
+    assert!(all(&lines(&mut s, first, column), LineStyle::Cut));
     assert!(lines(&mut s, first, beam).is_empty());
     // Its own plan draws it cut.
     let ground = plan_of(&s, levels[0]);
@@ -143,10 +144,10 @@ fn one_plan_gets_a_range_and_draws_the_column_through_it() {
     run(&mut s, "view_range_set", low);
     assert!(lines(&mut s, first, beam).is_empty());
     assert_eq!(range_of(&s, plan_of(&s, levels[2])), Some(ViewRange::default()));
-    // Clearing goes back to the plan's own level.
+    // Clearing goes back to the plan's own level (and the columns passing through it).
     run(&mut s, "view_range_set", json!({"views": [first], "clear": true}));
     assert_eq!(range_of(&s, first), None);
-    assert!(lines(&mut s, first, column).is_empty());
+    assert!(all(&lines(&mut s, first, column), LineStyle::Cut));
 }
 
 #[test]
@@ -181,12 +182,12 @@ fn a_range_set_is_one_undo_step() {
     let first = plan_of(&s, levels[1]);
     run(&mut s, "view_range_set", json!({"all": true, "clear": true}));
     assert!(s.project().views.values().all(|v| v.range.is_none()));
-    assert!(lines(&mut s, first, column).is_empty());
+    assert!(all(&lines(&mut s, first, column), LineStyle::Cut));
     run(&mut s, "view_range_set", json!({"all": true}));
     assert!(all(&lines(&mut s, first, column), LineStyle::Cut));
     run(&mut s, "undo", json!({}));
     assert!(s.project().views.values().all(|v| v.range.is_none()));
-    assert!(lines(&mut s, first, column).is_empty());
+    assert!(all(&lines(&mut s, first, column), LineStyle::Cut));
     run(&mut s, "redo", json!({}));
     assert_eq!(range_of(&s, first), Some(ViewRange::default()));
 }

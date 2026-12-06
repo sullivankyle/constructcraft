@@ -621,7 +621,9 @@ pub fn render(
             let wall = geom
                 .walls
                 .get(&solid.element)
-                .filter(|g| cut.is_some() && !solid.secondary && g.curtain.is_none() && g.layers.len() > 1);
+                .filter(|g| cut.is_some() && !solid.secondary && g.curtain.is_none() && g.layers.len() > 1)
+                // (A slanted wall's cut is one region: its layers are not split along the lean.)
+                .filter(|g| g.slant == 0.0);
             // So does a layered floor's or roof's, its thickness measured
             // vertically (as their bodies are built), seen in an upright view.
             let slab = cut
@@ -1114,7 +1116,10 @@ pub fn analytical(project: &Project, geom: &ModelGeometry, camera: &CameraState)
     for m in &model.members {
         let style = match m.kind {
             cc_geom::analytical::MemberKind::Column => crate::LineStyle::Cut,
-            cc_geom::analytical::MemberKind::Beam => crate::LineStyle::Projection,
+            // A rigid link drawn as the beam it belongs to.
+            cc_geom::analytical::MemberKind::Beam | cc_geom::analytical::MemberKind::Link => {
+                crate::LineStyle::Projection
+            }
         };
         // An arc member in short chords.
         let pts: Vec<DVec2> = model.points(m, cc_core::arc::ARC_STEP).iter().map(|p| frame.project(*p)).collect();

@@ -17,6 +17,8 @@
 //!   (no script or other program is started), the running executables
 //!   are renamed to `.old` (Windows allows renaming a running program) and
 //!   the new ones take their names; the `.old` files go at the next start.
+//! - Microsoft Store package (MSIX, under `WindowsApps`): never; the Store
+//!   updates it, and the app does not check for updates at all.
 //! - macOS app: the `.dmg` is opened; the user drags the app to Applications.
 //! - `.deb`: never replaced; the window shows the `apt` command.
 //! - Anything else (`.tar.gz`, builds from source): Download only.
@@ -84,6 +86,9 @@ pub enum InstallKind {
     AppImage(PathBuf),
     /// The Windows installer, under Program Files.
     Msi,
+    /// The Microsoft Store package (MSIX, under `WindowsApps`): the Store updates it, and the
+    /// app never checks for updates.
+    Store,
     /// The Windows `.zip`: this executable (with `ccad.exe` beside it).
     Portable(PathBuf),
     /// A macOS `.app` (from the `.dmg`).
@@ -110,6 +115,13 @@ pub fn detect(os: &str, exe: Option<&Path>, env: impl Fn(&str) -> Option<String>
         }
         "windows" => {
             let Some(exe) = exe else { return InstallKind::Other };
+            // Packaged (MSIX) apps run from `<Program Files>\WindowsApps\<package>`, so this
+            // comes before the Program Files test.
+            // (Split by hand: the tests pass Windows paths on every OS.)
+            let path = exe.to_string_lossy();
+            if path.split(['\\', '/']).any(|c| c.eq_ignore_ascii_case("WindowsApps")) {
+                return InstallKind::Store;
+            }
             let program_files = ["ProgramW6432", "ProgramFiles"].iter().filter_map(|v| set(v)).map(PathBuf::from);
             let lower = |p: &Path| p.to_string_lossy().to_lowercase();
             if program_files.into_iter().any(|dir| lower(exe).starts_with(&lower(&dir))) {
@@ -320,7 +332,9 @@ fn put_in_place(kind: &InstallKind, package: &Path, sha256: &str) -> Result<Next
             std::process::Command::new("open").arg(package).spawn().map_err(|e| format!("open: {e}"))?;
             Ok(Next::Opened)
         }
-        InstallKind::Deb | InstallKind::Other => Err("this installation is not updated from the app".into()),
+        InstallKind::Deb | InstallKind::Store | InstallKind::Other => {
+            Err("this installation is not updated from the app".into())
+        }
     }
 }
 
@@ -572,6 +586,32 @@ mod tests {
         let program_files = |n: &str| (n == "ProgramFiles").then(|| "C:\\Program Files".to_string());
         let msi = Path::new("C:\\Program Files\\ConstructCraft\\constructcraft.exe");
         assert_eq!(detect("windows", Some(msi), program_files), InstallKind::Msi);
+        // The Store package lives under Program Files too, and is told apart first.
+        let store = "C:\\Program Files\\WindowsApps\\ConstructCraft_1.2.3.0_x64__abc\\constructcraft.exe";
+        assert_eq!(detect("windows", Some(Path::new(store)), program_files), InstallKind::Store);
+        let other_drive = "E:\\windowsapps\\ConstructCraft_1.2.3.0_x64__abc\\constructcraft.exe";
+        assert_eq!(detect("windows", Some(Path::new(other_drive)), none), InstallKind::Store);
+        assert_eq!(
+            detect(
+                "windows",
+                Some(Path::new("C:\\Program Files\\WindowsAppsTools\\constructcraft.exe")),
+                program_files
+            ),
+            InstallKind::Msi,
+            "a whole folder name"
+        );
+        assert!(!installs_itself(&InstallKind::Store));
+        assert_eq!(
+            detect("windows", Some(Path::new("C:\\Program Files (x86)\\ConstructCraft\\constructcraft.exe")), |n| {
+                (n == "ProgramFiles").then(|| "C:\\Program Files (x86)".to_string())
+            }),
+            InstallKind::Msi
+        );
+        assert_eq!(
+            detect("linux", Some(Path::new("/home/a/WindowsApps/constructcraft")), none),
+            InstallKind::Other,
+            "only on Windows"
+        );
         assert_eq!(
             detect("macos", Some(Path::new("/Applications/ConstructCraft.app/Contents/MacOS/constructcraft")), none),
             InstallKind::MacApp
@@ -603,6 +643,7 @@ mod tests {
         assert_eq!(pick(InstallKind::MacApp, "x86_64"), None, "no Intel disk image in this release");
         assert_eq!(pick(InstallKind::Msi, "aarch64"), None);
         assert_eq!(pick(InstallKind::Other, "x86_64"), None);
+        assert_eq!(pick(InstallKind::Store, "x86_64"), None, "the Store updates its package");
         assert_eq!(deb_command(&list[4]), "sudo apt install ./constructcraft_0.8.0_amd64.deb");
     }
 

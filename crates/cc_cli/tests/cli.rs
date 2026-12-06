@@ -218,6 +218,20 @@ return { walls = #ccad.run("elements_list", { category = "wall" }) }
 }
 
 #[test]
+fn python_scripts() {
+    let script = "n = ccad.args['n']\n\
+                  for i in range(n):\n    ccad.run('wall_create', start=[i * 2, 0], end=[i * 2 + 1, 0])\n\
+                  print('made', n)\n\
+                  result = {'walls': len(ccad.run('elements_list', category='wall'))}\n";
+    let (code, out, err) = ccad(&["python", "-", "n=3"], script);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out, Value::String("made 3\n{\n  \"walls\": 3\n}\n".into()));
+    let (code, _, err) = ccad(&["python", "-"], "raise ValueError('nope')");
+    assert_eq!(code, 1);
+    assert!(err.contains("script") && err.contains("nope"), "{err}");
+}
+
+#[test]
 fn plugins_add_commands() {
     let dir = std::env::temp_dir().join(format!("ccad-cli-{}-plugins", std::process::id()));
     let plugin = dir.join("tools");

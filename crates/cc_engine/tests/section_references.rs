@@ -85,10 +85,10 @@ fn many_marks_in_several_views_stand_for_one_drafting_view() {
     }
     assert_eq!(s.drawing(ViewId(section)).unwrap().section_references.len(), 1);
 
-    // While the drafting view is on no sheet the heads read its letter over a dash.
+    // While the drafting view is on no sheet the heads read a dash over a dash (#574).
     let list = run(&mut s, "section_references_list", json!({"target": detail}));
     assert_eq!(list.as_array().unwrap().len(), 4);
-    assert_eq!(list[0]["number"], "Foot");
+    assert_eq!(list[0]["number"], "-");
     assert_eq!(list[0]["sheet"], "-");
     assert_eq!(run(&mut s, "section_references_list", json!({"view": a})).as_array().unwrap().len(), 2);
 

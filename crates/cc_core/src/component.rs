@@ -44,6 +44,10 @@ pub enum ComponentKind {
     /// Niches: with a [`HostOpening`] that has a `depth`, their types are of
     /// the niche category and recess one face of their wall (see [`crate::openings`]).
     Niche,
+    /// Wall openings: with a [`HostOpening`], their types are of the wall
+    /// opening category and open their wall through with nothing in the
+    /// hole (see [`crate::openings::wall_opening_def`]).
+    WallOpening,
     /// A sheet layout (border, title block): 2D pieces in paper millimeters, see [`crate::title_block`].
     TitleBlock,
     /// A detail component: 2D pieces in meters placed in one view, see [`crate::detail_component`].
@@ -51,7 +55,7 @@ pub enum ComponentKind {
 }
 
 impl ComponentKind {
-    pub const ALL: [ComponentKind; 11] = [
+    pub const ALL: [ComponentKind; 12] = [
         ComponentKind::Furniture,
         ComponentKind::Casework,
         ComponentKind::Plumbing,
@@ -61,6 +65,7 @@ impl ComponentKind {
         ComponentKind::Door,
         ComponentKind::Window,
         ComponentKind::Niche,
+        ComponentKind::WallOpening,
         ComponentKind::TitleBlock,
         ComponentKind::Detail,
     ];
@@ -76,6 +81,7 @@ impl ComponentKind {
             ComponentKind::Door => "comp-kind-door",
             ComponentKind::Window => "comp-kind-window",
             ComponentKind::Niche => "comp-kind-niche",
+            ComponentKind::WallOpening => "comp-kind-wall-opening",
             ComponentKind::TitleBlock => "comp-kind-title-block",
             ComponentKind::Detail => "comp-kind-detail",
         }
@@ -1003,6 +1009,7 @@ impl ComponentDef {
             (ComponentKind::Door, Some(_)) => crate::Category::Door,
             (ComponentKind::Window, Some(_)) => crate::Category::Window,
             (ComponentKind::Niche, Some(_)) => crate::Category::Niche,
+            (ComponentKind::WallOpening, Some(_)) => crate::Category::WallOpening,
             _ => crate::Category::Component,
         }
     }

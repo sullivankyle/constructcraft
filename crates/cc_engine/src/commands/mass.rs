@@ -50,6 +50,10 @@ pub struct MassCreate {
     /// Levels (ids or names) where mass floors are taken (default: every level the mass spans).
     #[serde(default)]
     pub floors: Option<Vec<Ref>>,
+    /// What floor plans write on the mass: `area` (of the mass floor, the default), `volume`,
+    /// `area_and_volume` or `none`.
+    #[serde(default)]
+    pub plan_label: Option<String>,
 }
 
 /// An outline from command points: at least three finite points, at most [`MAX_OUTLINE`].
@@ -141,7 +145,13 @@ impl Command for MassCreate {
             (None, None) => None,
             (r, _) => Some(refs::type_of(p, Category::Mass, r.as_ref())?),
         };
-        let mass = Mass { outline: base, base_offset, height, top, floors, sketch: drawn };
+        let plan_label = match self.plan_label.as_deref() {
+            None => cc_core::mass::MassLabel::default(),
+            Some(name) => cc_core::mass::MassLabel::from_name(name).ok_or_else(|| {
+                EngineError::invalid(format!("plan_label \"{name}\": use area, volume, area_and_volume or none"))
+            })?,
+        };
+        let mass = Mass { outline: base, base_offset, height, top, floors, sketch: drawn, plan_label };
         let id = edit(s, t!("tx-create-mass"), |e| {
             let type_id = match ty {
                 Some(t) => t,

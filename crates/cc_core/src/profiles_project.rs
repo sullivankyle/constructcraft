@@ -310,6 +310,29 @@ impl Project {
         })
     }
 
+    /// The centroid of a column or beam type's section, in the type's frame
+    /// (the insertion point at the origin, the profile turned and mirrored as
+    /// the type places it): exact for an annular sector, else the centroid of
+    /// its outline. It differs from the insertion point for shapes not
+    /// symmetric about it (an annular sector, an angle, a sketch).
+    pub fn type_section_centroid(&self, data: &TypeData) -> Option<DVec2> {
+        if let Some(s) = self.type_sector(data) {
+            // (2/3) (R³ − r³) / (R² − r²) · sin(α/2) / (α/2) from the ring's center.
+            let half = s.sweep / 2.0;
+            let den = s.r_out * s.r_out - s.r_in * s.r_in;
+            if den > 0.0 && half > 0.0 {
+                let r = 2.0 / 3.0 * (s.r_out.powi(3) - s.r_in.powi(3)) / den * half.sin() / half;
+                let c = s.center + s.axis * r;
+                if c.is_finite() {
+                    return Some(c);
+                }
+            }
+        }
+        let props = self.type_section(data)?.outline.properties(0.0);
+        let c = DVec2::from(props.centroid);
+        (props.area > 0.0 && c.is_finite()).then_some(c)
+    }
+
     /// Whether a column or beam type's section is round (a solid or hollow
     /// circle): its profile's shape, else its legacy section. The legacy
     /// fields of a profile-made type are only its box, so readers ask this.

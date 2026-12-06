@@ -198,14 +198,13 @@ fn default_mark_types_draw_what_plans_always_drew() {
     let mut s = Session::default();
     run(&mut s, "wall_create", json!({"start": [0.0, 0.0], "end": [8.0, 0.0]}));
     let plan = first(&mut s, "floor_plan");
-    let section = id(&run(&mut s, "view_create", json!({"kind": "section", "start": [0.0, 3.0], "end": [8.0, 3.0]})));
+    run(&mut s, "view_create", json!({"kind": "section", "start": [0.0, 3.0], "end": [8.0, 3.0]}));
     let before = prims(&mut s, plan);
     // Today's section head: number 3.5 mm over sheet 2.5 mm; elevation
     // markers labeled with their name, 2.5 mm.
     let texts = free_texts(&mut s, plan);
-    let name = s.project().view(ViewId(section)).unwrap().name.clone();
-    let letter: String = name.split_whitespace().last().unwrap().chars().take(4).collect();
-    assert_eq!(texts.iter().filter(|t| t.1 == letter && t.2 == 3.5 && t.3 == Anchor::Center).count(), 2);
+    // On no sheet, a dash over a dash (#574).
+    assert_eq!(texts.iter().filter(|t| t.1 == "-" && t.2 == 3.5 && t.3 == Anchor::Center).count(), 2);
     assert_eq!(texts.iter().filter(|t| t.1 == "-" && t.2 == 2.5).count(), 2);
     let elevations = run(&mut s, "views_list", json!({"category": "elevation"}));
     for e in elevations.as_array().unwrap() {
@@ -244,9 +243,10 @@ fn mark_types_restyle_section_and_elevation_marks() {
     let style = json!({"head": 16.0, "top": {"text": "{Letter}", "size": 4.0}, "bottom": {"text": "{Name}", "size": 2.0}, "heads": "Start"});
     let big = run(&mut s, "view_mark_type_create", json!({"kind": "section", "name": "Big", "style": style}));
     run(&mut s, "view_mark_type_create", json!({"kind": "section", "name": "Plain"}));
-    // The project's first section mark type applies: the template's, until it goes.
+    // The project's first section mark type applies: the template's, until it
+    // goes; on no sheet its number is a dash, its letter only where asked for.
     let template_section = s.project().mark_types_of(MarkKind::Section).next().unwrap().id.0;
-    assert_eq!(free_texts(&mut s, plan).iter().filter(|t| t.1 == "B" && t.2 == 3.5).count(), 2);
+    assert_eq!(free_texts(&mut s, plan).iter().filter(|t| t.1 == "-" && t.2 == 3.5).count(), 2);
     run(&mut s, "type_delete", json!({"type": template_section}));
     let mark = s.drawing(ViewId(plan)).unwrap().sections.iter().find(|h| h.view.0 == section).cloned().unwrap();
     assert!((mark.radius - 0.8).abs() < 1e-9, "16 mm at 1:100: {}", mark.radius);
@@ -256,7 +256,7 @@ fn mark_types_restyle_section_and_elevation_marks() {
     // The view's own type comes first.
     run(&mut s, "view_set", json!({"view": section, "mark_type": "Plain"}));
     assert_eq!(run(&mut s, "view_get", json!({"view": section}))["mark_type"]["name"], json!("Plain"));
-    assert_eq!(free_texts(&mut s, plan).iter().filter(|t| t.1 == "B" && t.2 == 3.5).count(), 2);
+    assert_eq!(free_texts(&mut s, plan).iter().filter(|t| t.1 == "-" && t.2 == 3.5).count(), 2);
     run(&mut s, "view_set", json!({"view": section, "mark_type": null}));
     assert_eq!(run(&mut s, "view_get", json!({"view": section}))["mark_type"], Value::Null);
     // A section type on an elevation, a mark type on a plan: refused.

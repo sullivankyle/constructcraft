@@ -138,6 +138,10 @@ pub enum Tool {
     AttachTop,
     /// Place the clipboard with a click.
     Paste,
+    /// Place copies of a group with clicks (see [`crate::group_ui`]).
+    PlaceGroup {
+        group: cc_core::GroupId,
+    },
     /// Pick an element, then click others to give them its type.
     MatchType,
     /// Place text notes (options in `AppState::text_options`).
@@ -202,6 +206,7 @@ impl Tool {
             Tool::Wall { .. } => "tool-wall",
             Tool::Hosted { category: Category::Door, .. } => "tool-door",
             Tool::Hosted { category: Category::Niche, .. } => "tool-niche",
+            Tool::Hosted { category: Category::WallOpening, .. } => "tool-wall-opening",
             Tool::Hosted { .. } => "tool-window",
             Tool::Sketch { category: Category::Ceiling, .. } => "tool-ceiling",
             Tool::Sketch { category: Category::Roof, .. } => "tool-roof",
@@ -251,6 +256,7 @@ impl Tool {
             Tool::JoinRoof => "tool-join-roof",
             Tool::AttachTop => "tool-attach-top",
             Tool::Paste => "action-paste",
+            Tool::PlaceGroup { .. } => "action-place-group",
             Tool::MatchType => "tool-match-type",
             Tool::Demolish => "tool-demolish",
             Tool::CurtainGrid => "tool-curtain-grid",
@@ -409,7 +415,9 @@ impl Tool {
         let type_id = project.default_type(category)?;
         Some(match category {
             Category::Wall => Tool::Wall { type_id },
-            Category::Door | Category::Window | Category::Niche => Tool::Hosted { category, type_id },
+            Category::Door | Category::Window | Category::Niche | Category::WallOpening => {
+                Tool::Hosted { category, type_id }
+            }
             Category::Floor
             | Category::Ceiling
             | Category::Roof
@@ -445,6 +453,9 @@ impl Tool {
             | Category::Level
             | Category::Tag
             | Category::ViewMark
+            | Category::SectionMark
+            | Category::ElevationMark
+            | Category::CalloutMark
             | Category::CadImport
             | Category::TitleBlock
             | Category::SteelBuilding
@@ -1892,6 +1903,9 @@ pub fn handle(
             Some(level),
         ) => crate::modify::handle(ui, resp, painter, state, level, xf, drawing, &tool),
         (Tool::Paste, Some(level)) => crate::clipboard::paste_tool(ui, resp, painter, state, view.id, level, xf),
+        (Tool::PlaceGroup { group }, Some(level)) => {
+            crate::group_ui::place_tool(ui, resp, painter, state, *group, view.id, level, xf);
+        }
         (Tool::Component { type_id }, Some(level)) => component_tool(ui, resp, painter, state, level, *type_id, xf),
         (Tool::Pipe { type_id }, Some(level)) => {
             segment_tool(ui, resp, painter, state, level, *type_id, Run::Pipe, xf);
@@ -4178,9 +4192,9 @@ fn wall_under(
 }
 
 /// Whether the hosted tool of `category` takes a sill in the options bar
-/// (windows and niches; doors stand on the floor).
+/// (windows, niches and wall openings; doors stand on the floor).
 pub(crate) fn takes_sill(category: Category) -> bool {
-    matches!(category, Category::Window | Category::Niche)
+    matches!(category, Category::Window | Category::Niche | Category::WallOpening)
 }
 
 /// The sills the options bar accepts, meters: those niche types may have,
@@ -4315,6 +4329,18 @@ pub(crate) fn create_opening(
                 sill: args.sill,
                 type_ref: args.type_ref,
                 flip_facing: args.flip_facing,
+            },
+        ),
+        // A wall opening has no hand or facing: a hole through the wall.
+        Category::WallOpening => run_create(
+            state,
+            cc_engine::commands::wall_opening::WallOpeningCreate {
+                wall: args.wall,
+                offset: args.offset,
+                point: None,
+                sill: args.sill,
+                type_ref: args.type_ref,
+                ..Default::default()
             },
         ),
         _ => run_create(state, create::WindowCreate { args }),

@@ -1,6 +1,6 @@
 //! Plugin developer mode (Preferences): every second the plugins folder and
 //! the development folder are listed (the size and modification time of
-//! their `*.lua`, `*.toml` and `*.svg` files, at most [`MAX_FILES`] files
+//! their `*.lua`, `*.py`, `*.toml` and `*.svg` files, at most [`MAX_FILES`] files
 //! [`MAX_DEPTH`] folders deep, hidden folders left out), and the plugins
 //! load again when the listing changed, unless a plugin command is running
 //! (then as soon as it ended). The listing is a plain read of the folders'
@@ -18,7 +18,7 @@ pub const INTERVAL: Duration = Duration::from_secs(1);
 pub const MAX_FILES: usize = 2000;
 pub const MAX_DEPTH: usize = 6;
 /// The files whose changes count.
-const EXTENSIONS: [&str; 3] = ["lua", "toml", "svg"];
+const EXTENSIONS: [&str; 4] = ["lua", "py", "toml", "svg"];
 
 /// A file's size and modification time.
 pub type Stamp = (u64, Option<SystemTime>);

@@ -97,6 +97,7 @@ pub mod wall_flip;
 pub mod wall_framing;
 pub mod wall_ops;
 pub mod wall_profile;
+pub mod wall_slant;
 pub mod wall_spline;
 
 pub use cad::{CadColorMode, CadDrawing, CadImport, CadLayer, CadPrim, CadUnit};

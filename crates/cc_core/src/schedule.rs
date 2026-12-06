@@ -244,6 +244,7 @@ impl ScheduleField {
             Category::Door => &[F::Width, F::Height, F::Sill, F::Host, F::ComponentName],
             Category::Window => &[F::Width, F::Height, F::Sill, F::Host, F::ComponentName],
             Category::Niche => &[F::Width, F::Height, F::Sill, F::Host, F::ComponentName, F::Volume],
+            Category::WallOpening => &[F::Width, F::Height, F::Sill, F::Host, F::ComponentName],
             Category::Floor | Category::Ceiling => &[F::Thickness, F::Area, F::Perimeter, F::Volume],
             Category::Roof => &[
                 F::Thickness,
@@ -339,6 +340,9 @@ impl ScheduleField {
             | Category::BarTag
             | Category::Tag
             | Category::ViewMark
+            | Category::SectionMark
+            | Category::ElevationMark
+            | Category::CalloutMark
             | Category::CadImport
             | Category::TitleBlock => {
                 return Vec::new();
@@ -365,6 +369,7 @@ impl ScheduleField {
             Category::Door => vec![F::Mark, F::Type, F::Width, F::Height, F::Level, F::Host, F::Comments],
             Category::Window => vec![F::Mark, F::Type, F::Width, F::Height, F::Sill, F::Level, F::Host, F::Comments],
             Category::Niche => vec![F::Mark, F::Type, F::Width, F::Height, F::Sill, F::Volume, F::Level, F::Host],
+            Category::WallOpening => vec![F::Mark, F::Type, F::Width, F::Height, F::Sill, F::Level, F::Host],
             Category::Floor | Category::Ceiling | Category::Roof => {
                 vec![F::Mark, F::Type, F::Level, F::Area, F::Perimeter, F::Volume]
             }
@@ -412,6 +417,9 @@ impl ScheduleField {
             | Category::BarTag
             | Category::Tag
             | Category::ViewMark
+            | Category::SectionMark
+            | Category::ElevationMark
+            | Category::CalloutMark
             | Category::CadImport
             | Category::TitleBlock => Vec::new(),
         }

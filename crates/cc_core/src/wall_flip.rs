@@ -89,6 +89,10 @@ impl Wall {
             // Profiles stand on straight walls, where `u` runs along the location line.
             *profile = profile.reversed(self.length());
         }
+        // A slanted wall keeps leaning the same way in the world: its left side is the other one now.
+        if w.slant_angle != 0.0 {
+            w.slant_angle = -w.slant_angle;
+        }
         w
     }
 }

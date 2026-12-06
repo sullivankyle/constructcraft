@@ -1,4 +1,4 @@
-use crate::{Drawing2D, LineStyle};
+use crate::{Drawing2D, LineStyle, Prim};
 use cc_core::tag::TagSymbol;
 use cc_core::view_mark::{MarkArrow, MarkStyle};
 use cc_core::view_range::{Band, Heights};
@@ -118,7 +118,8 @@ pub fn plan_of(
     drawn: (DetailLevel, VisualStyle),
 ) -> Drawing2D {
     let cut = PlanCut { cut_height, range: None };
-    plan_drawing(project, geom, level, cut, (ceiling, structural), (scale, &BTreeMap::new()), drawn)
+    let marks = (scale, &BTreeMap::new(), &cc_core::ViewGraphics::default());
+    plan_drawing(project, geom, level, cut, (ceiling, structural), marks, drawn)
 }
 
 /// The heights a plan sees: its cut plane, and the view range of a floor
@@ -133,14 +134,15 @@ pub(crate) struct PlanCut {
 }
 
 /// [`plan_of`] with the elevation markers moved by `marks` (a plan's
-/// [`cc_core::View::mark_offsets`]) and the view range of `cut`.
+/// [`cc_core::View::mark_offsets`]) and shown as its `graphics` say
+/// ([`cc_core::ViewGraphics::shows_mark`]), and the view range of `cut`.
 pub(crate) fn plan_drawing(
     project: &Project,
     geom: &ModelGeometry,
     level: LevelId,
     PlanCut { cut_height, range }: PlanCut,
     (ceiling, structural): (bool, bool),
-    (scale, marks): (u32, &BTreeMap<ViewId, DVec2>),
+    (scale, marks, graphics): (u32, &BTreeMap<ViewId, DVec2>, &cc_core::ViewGraphics),
     (detail, style): (DetailLevel, VisualStyle),
 ) -> Drawing2D {
     let shown = |e: &cc_core::Element| !structural || is_structural(e);
@@ -163,52 +165,39 @@ pub(crate) fn plan_drawing(
         false => component_pieces(project, geom, level, (cut_z, ceiling, detail), cover.as_mut()),
     };
 
+    match ceiling {
+        false => draw_floors(&mut d, project, level, cut_z),
+        true => draw_ceilings(&mut d, project, level),
+    }
     for e in project.elements.values().filter(|e| e.level == level && shown(e)) {
+        let ElementKind::Roof(r) = &e.kind else { continue };
         let id = Some(e.id);
-        match &e.kind {
-            ElementKind::Floor(f) if !ceiling => {
-                d.polyline(&f.boundary, true, LineStyle::Projection, id);
-                for o in f.all_openings() {
-                    d.polyline(o, true, LineStyle::Projection, id);
-                }
+        let joined = geom.roof_joins.get(&e.id).filter(|j| j.active());
+        // Joined to another roof, or cut by one: its outline as the joins left it
+        // (the valleys are drawn with the ridges).
+        for &(a, b) in joined.iter().flat_map(|j| &j.outline_edges) {
+            d.line(a, b, LineStyle::Projection, id);
+        }
+        if joined.is_none() {
+            d.polyline(&cc_geom::roofs::outline(r).points, true, LineStyle::Projection, id);
+        }
+        if r.overhang > 0.0 || r.edge_overhangs.iter().flatten().any(|o| *o > 0.0) {
+            d.polyline(&r.footprint, true, LineStyle::Hidden, id);
+        }
+        // Courtyards: the eaves reach over them by the overhang.
+        for hole in &r.holes {
+            if joined.is_none() {
+                d.polyline(&polygon::offset(hole, -r.overhang), true, LineStyle::Projection, id);
             }
-            ElementKind::Ceiling(c) if ceiling => {
-                d.polyline(&c.boundary, true, LineStyle::Projection, id);
-                ceiling_grid(&mut d, &c.boundary, e.id);
-                for cut in &c.cuts {
-                    d.polyline(cut, true, LineStyle::Projection, id);
-                }
+            if r.overhang > 0.0 {
+                d.polyline(hole, true, LineStyle::Hidden, id);
             }
-            ElementKind::Roof(r) => {
-                let joined = geom.roof_joins.get(&e.id).filter(|j| j.active());
-                // Joined to another roof, or cut by one: its outline as the joins left it
-                // (the valleys are drawn with the ridges).
-                for &(a, b) in joined.iter().flat_map(|j| &j.outline_edges) {
-                    d.line(a, b, LineStyle::Projection, id);
-                }
-                if joined.is_none() {
-                    d.polyline(&cc_geom::roofs::outline(r).points, true, LineStyle::Projection, id);
-                }
-                if r.overhang > 0.0 || r.edge_overhangs.iter().flatten().any(|o| *o > 0.0) {
-                    d.polyline(&r.footprint, true, LineStyle::Hidden, id);
-                }
-                // Courtyards: the eaves reach over them by the overhang.
-                for hole in &r.holes {
-                    if joined.is_none() {
-                        d.polyline(&polygon::offset(hole, -r.overhang), true, LineStyle::Projection, id);
-                    }
-                    if r.overhang > 0.0 {
-                        d.polyline(hole, true, LineStyle::Hidden, id);
-                    }
-                }
-                for cut in r.cuts.iter().filter(|_| joined.is_none()) {
-                    d.polyline(cut, true, LineStyle::Projection, id);
-                }
-                for &(a, b) in geom.roof_ridges.get(&e.id).into_iter().flatten() {
-                    d.line(a, b, LineStyle::Projection, id);
-                }
-            }
-            _ => {}
+        }
+        for cut in r.cuts.iter().filter(|_| joined.is_none()) {
+            d.polyline(cut, true, LineStyle::Projection, id);
+        }
+        for &(a, b) in geom.roof_ridges.get(&e.id).into_iter().flatten() {
+            d.line(a, b, LineStyle::Projection, id);
         }
     }
     if let Some(range) = range.filter(|_| !ceiling) {
@@ -225,7 +214,7 @@ pub(crate) fn plan_drawing(
         draw_pieces(&mut d, &components, cut_z, ceiling, cover.as_mut());
     }
     if !structural && !ceiling {
-        draw_masses(&mut d, project, geom, level, cut_z);
+        draw_masses(&mut d, project, geom, level, cut_z, scale);
     }
     draw_shafts(&mut d, project, level, cut_z);
     if !ceiling {
@@ -236,17 +225,23 @@ pub(crate) fn plan_drawing(
     // The level's walls, and those of other levels that reach into the view
     // range below its top: cut or seen as the level's own, dashed beyond its bottom.
     for (e, _) in project.walls().filter(|(e, _)| shown(e)) {
-        let Some(g) = geom.walls.get(&e.id) else { continue };
+        let Some(upright) = geom.walls.get(&e.id) else { continue };
         let band = match range {
             _ if e.level == level => None,
-            Some(r) => match r.band(wall_span(g), false) {
+            Some(r) => match r.band(wall_span(upright), false) {
                 Some(Band::Above) | None => continue,
                 band => band,
             },
             None => continue,
         };
         let from = d.prims.len();
+        // A slanted wall is cut where it stands at the cut height (or at its base or top when
+        // the cut passes below or above it); what leans out below shows as projection.
+        let g = &*upright.at_height(cut_z.clamp(upright.base_z, upright.top_z));
         draw_wall(&mut d, project, g, cut_z, spacing, detail);
+        if upright.slant != 0.0 {
+            draw_lean(&mut d, upright, g);
+        }
         draw_recesses(&mut d, g, (cut_z, ceiling), &|id| project.element(id).is_some_and(shown));
         if !structural {
             draw_openings(&mut d, project, geom, g, (ceiling, cut_z), (detail, scale));
@@ -273,6 +268,7 @@ pub(crate) fn plan_drawing(
             // A detail view of an elevation is drawn as a callout in it, not here.
             if let ViewKind::Elevation { direction } = v.kind
                 && !v.is_detail()
+                && graphics.shows_mark(cc_core::Category::ElevationMark, v.id)
             {
                 let offset = marks.get(&v.id).copied().filter(|o| o.is_finite()).unwrap_or(DVec2::ZERO);
                 elevation_mark(&mut d, project, v, (lo, hi), direction.look(), (scale, offset));
@@ -312,6 +308,9 @@ fn elevation_mark(
     draw_head(d, project, &style, &fields, (c, look, r), (24, scale));
     d.marks.push(crate::MarkHandle { view: view.id, center: c, half: DVec2::splat(1.6 * r), offset });
 }
+
+/// The number and the sheet of a view on no sheet, in its marks.
+pub(crate) const UNPLACED: &str = "-";
 
 /// Radius of a mark's head at 1:`scale`, meters.
 fn head_radius(style: &MarkStyle, scale: u32) -> f64 {
@@ -527,22 +526,52 @@ fn draw_pieces(d: &mut Drawing2D, pieces: &[PlanPiece], cut_z: f64, ceiling: boo
 
 /// Conceptual masses in a floor plan: those on its level or cut by its cut
 /// plane, as their body cuts and shows (see [`draw_mesh`]), with the mass
-/// floor of the level and its area.
-fn draw_masses(d: &mut Drawing2D, project: &Project, geom: &ModelGeometry, level: LevelId, cut_z: f64) {
+/// floor of the level and what the mass's `plan_label` writes: the floor's
+/// area, the mass's volume or both, one line under the other.
+fn draw_masses(d: &mut Drawing2D, project: &Project, geom: &ModelGeometry, level: LevelId, cut_z: f64, scale: u32) {
+    const TEXT_MM: f64 = 2.5;
     for (id, g) in &geom.masses {
-        let own = project.element(*id).is_some_and(|e| e.level == level);
+        let Some(el) = project.element(*id) else { continue };
+        let own = el.level == level;
         if !own && !(g.z_range.0 <= cut_z && cut_z <= g.z_range.1) {
             continue;
         }
         draw_mesh(d, &g.faces, &[], cut_z, false, *id);
-        if let Some(floor) = g.floors.iter().find(|f| f.level == level) {
+        let label = match &el.kind {
+            cc_core::ElementKind::Mass(m) => m.plan_label,
+            _ => cc_core::mass::MassLabel::default(),
+        };
+        let floor = g.floors.iter().find(|f| f.level == level);
+        if let Some(floor) = floor {
             d.polyline(&floor.outline, true, LineStyle::Thin, Some(*id));
-            let n = floor.outline.len().max(1) as f64;
-            let center = floor.outline.iter().copied().sum::<DVec2>() / n;
+        }
+        let mut lines = Vec::new();
+        if label.area()
+            && let Some(floor) = floor
+        {
+            lines.push(crate::format::area(floor.area));
+        }
+        // The volume shows where the mass has a floor on this level, or on the level it stands on.
+        if label.volume() && (floor.is_some() || own) {
+            lines.push(crate::format::volume(g.volume));
+        }
+        let outline = match (floor, &el.kind) {
+            (Some(f), _) => f.outline.clone(),
+            (None, cc_core::ElementKind::Mass(m)) => m.section(0.0),
+            _ => continue,
+        };
+        if lines.is_empty() || outline.is_empty() {
+            continue;
+        }
+        let center = outline.iter().copied().sum::<DVec2>() / outline.len() as f64;
+        // Lines 1.6 text heights apart (in model meters at the view's scale), centered on the floor.
+        let step = 1.6 * TEXT_MM * scale.max(1) as f64 / 1000.0;
+        let first = (lines.len() - 1) as f64 * step / 2.0;
+        for (i, text) in lines.into_iter().enumerate() {
             d.prims.push(crate::Prim::Text {
-                pos: center,
-                text: crate::format::area(floor.area),
-                size: 2.5,
+                pos: center + DVec2::new(0.0, first - i as f64 * step),
+                text,
+                size: TEXT_MM,
                 anchor: crate::Anchor::Center,
                 angle: 0.0,
                 element: Some(*id),
@@ -598,28 +627,187 @@ fn draw_plan(d: &mut Drawing2D, plan: &MeshPlan, ceiling: bool, id: ElementId, c
     plan.above.iter().for_each(|&(a, b)| d.line(a, b, LineStyle::Hidden, id));
 }
 
+/// The base and top elevations of a stair or a ramp, or of the one a
+/// railing runs along.
+fn rising_span(project: &Project, e: &cc_core::Element) -> Option<(f64, f64)> {
+    let host = match &e.kind {
+        ElementKind::Railing(r) => r.stair.and_then(|s| project.element(s.host)),
+        _ => Some(e),
+    };
+    match host.map(|h| (h, &h.kind)) {
+        Some((h, ElementKind::Stair(st))) => Some(project.stair_span(h, st)),
+        Some((h, ElementKind::Ramp(r))) => Some(project.ramp_span(h, r)),
+        _ => None,
+    }
+}
+
 /// Whether a stair or a ramp of another level, or a railing along one, shows
 /// in the plan of a level at `level_z` cut at `cut_z`: it starts below the
 /// cut plane and reaches up to the level's floor, so the plan of the level it
 /// arrives at sees it through the opening in its floor (issue 549), and the
 /// plan of a level it passes through sees it to the cut, dashed beyond.
 fn rises_into(project: &Project, e: &cc_core::Element, (level_z, cut_z): (f64, f64)) -> bool {
-    let host = match &e.kind {
-        ElementKind::Railing(r) => r.stair.and_then(|s| project.element(s.host)),
-        _ => Some(e),
-    };
-    let (base, top) = match host.map(|h| (h, &h.kind)) {
-        Some((h, ElementKind::Stair(st))) => project.stair_span(h, st),
-        Some((h, ElementKind::Ramp(r))) => project.ramp_span(h, r),
-        _ => return false,
-    };
-    base <= cut_z && top >= level_z - 1e-6
+    rising_span(project, e).is_some_and(|(base, top)| base <= cut_z && top >= level_z - 1e-6)
+}
+
+/// A floor seen from above: the elevation of its top and its outline with
+/// its openings (the shafts' cuts too).
+type Slab<'a> = (f64, Vec<&'a Vec<DVec2>>);
+
+/// The floors a plan cut at `cut_z` sees from above (see [`Slab`]).
+fn slabs_below(project: &Project, cut_z: f64) -> Vec<Slab<'_>> {
+    let floors = project.elements.values().filter_map(|e| match &e.kind {
+        ElementKind::Floor(f) => Some((project.level_elevation(e.level) + f.height_offset, f)),
+        _ => None,
+    });
+    floors
+        .filter(|(top, f)| top.is_finite() && *top <= cut_z + 1e-6 && f.boundary.len() >= 3)
+        .map(|(top, f)| (top, std::iter::once(&f.boundary).chain(f.all_openings()).collect()))
+        .collect()
+}
+
+/// How the floor plan of `level` cut at `cut_z` sees the floor `e`, by its
+/// elevation, whichever level holds it (issue 607): as projection when its
+/// top lies at or under the cut plane and above the level below (the plan's
+/// depth), or when the cut plane passes through it; dashed, overhead, when
+/// it lies over the cut plane and its underside below the level above (the
+/// top of the plan's range); `None` when the plan does not see it.
+pub(crate) fn floor_in_plan(project: &Project, e: &cc_core::Element, level: LevelId, cut_z: f64) -> Option<LineStyle> {
+    let ElementKind::Floor(f) = &e.kind else { return None };
+    let (bottom, top) = project.floor_span(e, f);
+    if !(bottom.is_finite() && top.is_finite()) {
+        return None;
+    }
+    let depth = project.level_below(level).map_or(f64::NEG_INFINITY, |l| l.elevation);
+    let range_top = project.level_above(level).map_or(f64::INFINITY, |l| l.elevation);
+    if top <= cut_z + 1e-6 {
+        (top > depth + 1e-6).then_some(LineStyle::Projection)
+    } else if bottom <= cut_z {
+        Some(LineStyle::Projection)
+    } else {
+        (bottom < range_top - 1e-6).then_some(LineStyle::Hidden)
+    }
+}
+
+/// The floors the floor plan of `level` cut at `cut_z` sees (see
+/// [`floor_in_plan`]): their outlines and openings, those under the cut
+/// plane only where no floor above them and under the cut lies over them.
+fn draw_floors(d: &mut Drawing2D, project: &Project, level: LevelId, cut_z: f64) {
+    let slabs = slabs_below(project, cut_z);
+    for e in project.elements.values() {
+        let (ElementKind::Floor(f), Some(style)) = (&e.kind, floor_in_plan(project, e, level, cut_z)) else {
+            continue;
+        };
+        let id = Some(e.id);
+        let start = d.prims.len();
+        for ring in std::iter::once(&f.boundary).chain(f.all_openings()) {
+            d.polyline(ring, true, style, id);
+        }
+        if style == LineStyle::Projection {
+            let top = project.floor_span(e, f).1;
+            let covering: Vec<&[&Vec<DVec2>]> =
+                slabs.iter().filter(|(z, _)| *z > top + 1e-6).map(|(_, r)| r.as_slice()).collect();
+            hide_under_slabs(d, start, &covering);
+        }
+    }
+}
+
+/// The ceilings the ceiling plan of `level` sees, by their elevation,
+/// whichever level holds them: those whose underside lies from the level up
+/// to (not at) the level above.
+fn draw_ceilings(d: &mut Drawing2D, project: &Project, level: LevelId) {
+    let level_z = project.level_elevation(level);
+    let range_top = project.level_above(level).map_or(f64::INFINITY, |l| l.elevation);
+    for e in project.elements.values() {
+        let ElementKind::Ceiling(c) = &e.kind else { continue };
+        let bottom = project.level_elevation(e.level) + c.height_offset;
+        if !(bottom.is_finite() && bottom >= level_z - 1e-6 && bottom < range_top - 1e-6) {
+            continue;
+        }
+        let id = Some(e.id);
+        d.polyline(&c.boundary, true, LineStyle::Projection, id);
+        ceiling_grid(d, &c.boundary, e.id);
+        for cut in &c.cuts {
+            d.polyline(cut, true, LineStyle::Projection, id);
+        }
+    }
+}
+
+/// Whether `p` lies within the solid part of a slab of outline and openings
+/// `rings` (even-odd), and not on any of its edges.
+fn under_slab(rings: &[&Vec<DVec2>], p: DVec2) -> bool {
+    let on_edge = rings.iter().any(|ring| {
+        let n = ring.len();
+        (0..n).any(|i| polygon::closest_on_segment(ring[i], ring[(i + 1) % n], p).0.distance(p) < 1e-6)
+    });
+    !on_edge && rings.iter().filter(|ring| polygon::contains(ring, p)).count() % 2 == 1
+}
+
+/// The parts of the line `a..b` no slab of `slabs` lies over, in order from `a`.
+fn outside_slabs(slabs: &[&[&Vec<DVec2>]], a: DVec2, b: DVec2) -> Vec<(DVec2, DVec2)> {
+    let d = b - a;
+    let mut ts = vec![0.0, 1.0];
+    for ring in slabs.iter().flat_map(|rings| rings.iter()) {
+        let n = ring.len();
+        for i in 0..n {
+            let (p, q) = (ring[i], ring[(i + 1) % n]);
+            let e = q - p;
+            let denom = d.perp_dot(e);
+            if denom.abs() < 1e-12 {
+                continue;
+            }
+            let w = p - a;
+            let (t, s) = (w.perp_dot(e) / denom, w.perp_dot(d) / denom);
+            if (0.0..=1.0).contains(&s) && t > 0.0 && t < 1.0 {
+                ts.push(t);
+            }
+        }
+    }
+    ts.sort_by(f64::total_cmp);
+    let mut out: Vec<(DVec2, DVec2)> = Vec::new();
+    for w in ts.windows(2) {
+        let (t0, t1) = (w[0], w[1]);
+        if t1 - t0 < 1e-9 {
+            continue;
+        }
+        let mid = a + d * ((t0 + t1) * 0.5);
+        if slabs.iter().any(|rings| under_slab(rings, mid)) {
+            continue;
+        }
+        let (p, q) = (a + d * t0, a + d * t1);
+        match out.last_mut() {
+            Some(last) if last.1.distance(p) < 1e-9 => last.1 = q,
+            _ => out.push((p, q)),
+        }
+    }
+    out
+}
+
+/// Hide what `slabs` lie over among the primitives `d` drew from `start` on
+/// (issue 603): the parts of lines under them, and texts placed under them.
+fn hide_under_slabs(d: &mut Drawing2D, start: usize, slabs: &[&[&Vec<DVec2>]]) {
+    if slabs.is_empty() || start >= d.prims.len() {
+        return;
+    }
+    for prim in d.prims.split_off(start) {
+        match prim {
+            Prim::Line { a, b, style, element, pen } => {
+                for (a, b) in outside_slabs(slabs, a, b) {
+                    d.prims.push(Prim::Line { a, b, style, element, pen });
+                }
+            }
+            Prim::Text { pos, .. } if slabs.iter().any(|rings| under_slab(rings, pos)) => {}
+            other => d.prims.push(other),
+        }
+    }
 }
 
 /// Foundations, beams, stairs, ramps and railings of `level` as seen from the
 /// cut plane (columns: [`draw_columns`]), and the stairs and ramps of other
-/// levels that rise into its plan (see [`rises_into`]); with a view
-/// `range`, the beams of other levels that reach into it too.
+/// levels that rise into its plan (see [`rises_into`]) where no floor above
+/// their base lies over them: through the openings of the floor they arrive
+/// at (issue 603); with a view `range`, the beams of other levels that reach
+/// into it too.
 fn draw_structure(
     d: &mut Drawing2D,
     project: &Project,
@@ -641,9 +829,16 @@ fn draw_structure(
         (!structural || is_structural(e))
             && (e.level == level || rises_into(project, e, (level_z, cut_z)) || beam_band(e).is_some())
     };
+    let slabs = slabs_below(project, cut_z);
     for e in project.elements.values().filter(shown) {
         let id = Some(e.id);
         let data = project.element_type(e.type_id).map(|t| &t.data);
+        // A stair, ramp or railing of another level: the floors above its base hide it.
+        let start = d.prims.len();
+        let covering: Vec<&[&Vec<DVec2>]> = match (e.level != level).then(|| rising_span(project, e)).flatten() {
+            Some((base, _)) => slabs.iter().filter(|(top, _)| *top > base + 1e-6).map(|(_, r)| r.as_slice()).collect(),
+            None => Vec::new(),
+        };
         match (&e.kind, data) {
             (ElementKind::Foundation(_), Some(TypeData::Foundation { .. })) => {
                 // Foundations lie under the floor: dashed, unless the cut plane passes through them.
@@ -721,10 +916,26 @@ fn draw_structure(
             }
             _ => {}
         }
+        hide_under_slabs(d, start, &covering);
     }
 }
 
-/// Columns of `level` as seen from the cut plane. They are drawn after the
+/// Whether the column `e` shows in the plan of `level` cut at `cut_z`: a
+/// column of the level, or one of another level that stands below the cut
+/// plane and reaches above the level's floor, so the plan sees it cut (a
+/// column from a level below to one above, issue 573) or below the cut. A
+/// column of a level below that ends at this level's floor is not seen.
+pub(crate) fn column_in_plan(project: &Project, e: &cc_core::Element, level: LevelId, cut_z: f64) -> bool {
+    if e.level == level {
+        return true;
+    }
+    let ElementKind::Column(c) = &e.kind else { return false };
+    let (base, top) = project.column_span(e, c);
+    base <= cut_z && top > project.level_elevation(level) + 1e-6
+}
+
+/// Columns of `level` as seen from the cut plane, and those of other levels
+/// that pass through it (see [`column_in_plan`]). They are drawn after the
 /// walls, so a column standing in or crossing a wall shows whole over the
 /// wall's cut; a wall joined with an architectural column still cuts it, as
 /// [`crate::joins::merge`] paints the cutting element over the one it cuts.
@@ -748,7 +959,7 @@ fn draw_columns(
         };
         let (base, top) = project.column_span(e, c);
         let band = match range {
-            _ if e.level == level => {
+            _ if column_in_plan(project, e, level, cut_z) => {
                 if base <= cut_z && cut_z <= top {
                     Band::Cut
                 } else if base > cut_z {
@@ -1001,6 +1212,23 @@ fn draw_ramp(d: &mut Drawing2D, g: &cc_geom::RampGeom, cut_z: f64, element: cc_c
 /// coarse level one plain region), or seen below or above the cut. Where a
 /// layered wall meets another in a T, its core runs on through the other
 /// wall's outer layers to its core (layer cleanup).
+/// What a slanted wall shows below the cut besides its cut (`upright` is
+/// the wall at its base, `cut` where it is drawn): the foot of its face
+/// that turns up, and its ends running from there to the cut, as projection.
+fn draw_lean(d: &mut Drawing2D, upright: &WallGeom, cut: &WallGeom) {
+    let id = Some(upright.element);
+    let v = if upright.slant > 0.0 { -upright.half } else { upright.half };
+    let (u0, u1) =
+        if v < 0.0 { (upright.start_ext.1, upright.end_ext.1) } else { (upright.start_ext.0, upright.end_ext.0) };
+    if cut.origin.distance(upright.origin) < 1e-6 {
+        return;
+    }
+    d.polyline(&upright.path(u0, u1, v), false, LineStyle::Projection, id);
+    for u in [u0, u1] {
+        d.line(upright.world(u, v), cut.world(u, v), LineStyle::Projection, id);
+    }
+}
+
 fn draw_wall(d: &mut Drawing2D, project: &Project, g: &WallGeom, cut_z: f64, spacing: f64, detail: DetailLevel) {
     if let Some(c) = &g.curtain {
         draw_curtain(d, project, g, c, cut_z, spacing, detail);
@@ -1032,6 +1260,13 @@ fn draw_wall(d: &mut Drawing2D, project: &Project, g: &WallGeom, cut_z: f64, spa
                     let mut strip = g.path(a0, a1, *v0);
                     strip.extend(g.path(b1, b0, *v1));
                     crate::cut::cut_fill(d, project, material, strip, spacing, id);
+                }
+            }
+            // The tip of an end at a junction of walls, in the material of the wall's middle layer.
+            let middle = layers.iter().find(|(v0, v1, _)| *v0 >= 0.0 && *v1 <= 0.0).or(layers.first());
+            if let Some((_, _, material)) = middle {
+                for tip in g.column_tips(c) {
+                    crate::cut::cut_fill(d, project, material, tip, spacing, id);
                 }
             }
             // Interior layer boundaries; the outer faces are drawn below.
@@ -1338,8 +1573,11 @@ fn draw_openings(
         if own_symbol {
             if !ceiling {
                 let shown = |p: &&cc_core::component::ComponentPart| p.in_plan && !p.void && p.detail.shows(detail);
+                // (Moved with a slanted wall to where it is cut.)
+                let lean = g.lean_at(cut_z.clamp(g.base_z, g.top_z));
                 for p in geom.opening_fills.get(&e.id).into_iter().flatten().filter(shown) {
-                    d.polyline(&p.footprint, true, LineStyle::Projection, id);
+                    let footprint: Vec<DVec2> = p.footprint.iter().map(|q| *q + lean).collect();
+                    d.polyline(&footprint, true, LineStyle::Projection, id);
                 }
             }
             continue;
@@ -1390,6 +1628,23 @@ fn draw_openings(
                     let (at, toward) = if host.flip_hand { (1.0 - at, -toward) } else { (at, toward) };
                     let hinge = (o.u0 + at * width, toward);
                     swing(d, g, (o.u0 + o.u1) * 0.5, hinge, (leaf, LineStyle::Hidden, scale), side, id);
+                }
+            }
+            // A plain hole: the cut wall's ends at its jambs show the gap; its head, above the
+            // cut, is dashed along both faces. One wholly above the cut (the wall drawn whole
+            // under it) has its jambs dashed across the wall.
+            ElementKind::WallOpening(_) if !ceiling => {
+                // Above the cut: hidden lines with longer dashes, as for niches.
+                let overhead = Some(crate::Pen { pattern: Some(cc_core::LinePattern::Dash), ..Default::default() });
+                let head_shown = o.z1 < g.top_z - 1e-6;
+                if o.z0 > cut_z {
+                    for u in [o.u0, o.u1] {
+                        d.line_pen(g.world(u, -g.half), g.world(u, g.half), LineStyle::Hidden, overhead, id);
+                    }
+                } else if o.z1 >= cut_z && head_shown {
+                    for v in [-g.half, g.half] {
+                        d.polyline_pen(&g.path(o.u0, o.u1, v), false, LineStyle::Hidden, overhead, id);
+                    }
                 }
             }
             _ => {}
@@ -1451,12 +1706,14 @@ fn ceiling_grid(d: &mut Drawing2D, boundary: &[DVec2], id: cc_core::ElementId) {
 }
 
 /// The marks of every section in a plan at 1:`scale`, as their mark types
-/// say, each listed in `d.sections` to be picked, moved and flipped.
-pub(crate) fn section_marks(d: &mut Drawing2D, project: &Project, scale: u32) {
+/// say, each listed in `d.sections` to be picked, moved and flipped; those
+/// the plan's `graphics` hide are left out.
+pub(crate) fn section_marks(d: &mut Drawing2D, project: &Project, scale: u32, graphics: &cc_core::ViewGraphics) {
     for v in project.views.values() {
         // A detail view of a section is drawn as a callout in it, not here.
         if let ViewKind::Section { start, end, depth, segments } = v.kind
             && !v.is_detail()
+            && graphics.shows_mark(cc_core::Category::SectionMark, v.id)
             && let Some(style) = project.mark_style(v)
         {
             let fields = MarkFields::of(project, v);
@@ -1495,8 +1752,8 @@ pub(crate) fn section_references(d: &mut Drawing2D, project: &Project, view: &cc
 }
 
 /// What a section head shows: the drawing's number on its sheet and the
-/// sheet's number, or, while the section is on no sheet, the last word of
-/// its name (its letter, as in "Section A") over a dash.
+/// sheet's number, or, while the section is on no sheet, a dash over a
+/// dash (never a word of its name, which need not be a letter: #574).
 pub fn section_labels(project: &Project, view: &cc_core::View) -> (String, String) {
     for sheet in project.views.values() {
         if let ViewKind::Sheet { number, viewports, .. } = &sheet.kind
@@ -1505,8 +1762,7 @@ pub fn section_labels(project: &Project, view: &cc_core::View) -> (String, Strin
             return ((i + 1).to_string(), number.clone());
         }
     }
-    let short = view.name.split_whitespace().last().unwrap_or_default();
-    (short.chars().take(4).collect(), "-".into())
+    (UNPLACED.into(), UNPLACED.into())
 }
 
 /// The pieces of a section line drawn between its heads: the whole line, or
@@ -2584,7 +2840,15 @@ mod tests {
         let range = range.map(|r| r.heights(&doc.project, level, 1.2).ordered());
         let cut = PlanCut { cut_height: 1.2, range };
         let drawn = (DetailLevel::Medium, VisualStyle::HiddenLine);
-        plan_drawing(&doc.project, geom, level, cut, (false, false), (50, &BTreeMap::new()), drawn)
+        plan_drawing(
+            &doc.project,
+            geom,
+            level,
+            cut,
+            (false, false),
+            (50, &BTreeMap::new(), &cc_core::ViewGraphics::default()),
+            drawn,
+        )
     }
 
     /// The styles of the lines of `id`, but its cut pattern's.
@@ -2599,8 +2863,8 @@ mod tests {
     }
 
     /// A column from the ground floor to the roof is cut in
-    /// the plan of every level it passes through once the plans have a view
-    /// range; without one, only its own level's plan draws it.
+    /// the plan of every level it passes through, with a view range or
+    /// without one (upstream #573).
     #[test]
     fn a_column_through_three_storeys_is_cut_in_the_middle_plans() {
         let (doc, levels, column, _) = tall_column();
@@ -2610,8 +2874,9 @@ mod tests {
             let styles = styles_of(&d, column);
             assert!(!styles.is_empty() && styles.iter().all(|s| *s == LineStyle::Cut), "{styles:?}");
             assert!(!fills_of(&d, column).is_empty(), "the cut column is filled");
-            // Without a range, as before: not drawn.
-            assert!(styles_of(&ranged(&doc, &geom, middle, None), column).is_empty());
+            // Without a range it is drawn cut too: it passes through the plan (upstream #573).
+            let plain = styles_of(&ranged(&doc, &geom, middle, None), column);
+            assert!(!plain.is_empty() && plain.iter().all(|s| *s == LineStyle::Cut), "{plain:?}");
         }
         // The top level's plan does not see it: it ends on the level.
         let top = ranged(&doc, &geom, levels[3], Some(ViewRange::default()));

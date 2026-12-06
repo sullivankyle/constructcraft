@@ -17,6 +17,10 @@ A single parametric model is the source of truth. Floor plans, ceiling plans, se
 
 ## Download
 
+<a href="https://apps.microsoft.com/detail/9N1CS68Z2KXH?hl=en-us&gl=US"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" width="200"></a>
+
+On Windows, the Microsoft Store installs ConstructCraft and keeps it up to date, and `ccad` runs from any terminal. The files below are the same release outside the Store.
+
 Free, with no account. Each link downloads the newest release:
 
 | System | Download | Install |
@@ -33,7 +37,7 @@ Both Linux packages register the desktop entry and icon; the `.deb` also registe
 
 The [latest release](https://github.com/francisreboucas/constructcraft/releases/latest) page has every file, also the portable Windows `.zip`, the `.tar.gz` archives (the macOS one also has `ccad`) and a `SHA256SUMS.txt` to check them against. [Older releases](https://github.com/francisreboucas/constructcraft/releases) stay there too.
 
-**First launch.** The Windows installer and executables are code-signed (see the [code signing policy](#code-signing-policy)); while the certificate builds its reputation, SmartScreen may still warn: choose *More info → Run anyway*. The macOS builds are not signed yet. On macOS, Gatekeeper blocks the first launch: right-click (Control-click) the app and choose *Open*, or, on macOS 15 and later, open it once and then click *Open Anyway* in *System Settings → Privacy & Security*.
+**First launch.** The Windows installer and executables are not code-signed yet: signing through SignPath is being set up (see the [code signing policy](#code-signing-policy)). Until then, and while the certificate builds its reputation, SmartScreen may warn: choose *More info → Run anyway*. The macOS builds are not signed yet. On macOS, Gatekeeper blocks the first launch: right-click (Control-click) the app and choose *Open*, or, on macOS 15 and later, open it once and then click *Open Anyway* in *System Settings → Privacy & Security*.
 
 ## Familiar by design
 
@@ -265,7 +269,7 @@ Or scan the QR code:
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-The Windows files of each [release](https://github.com/francisreboucas/constructcraft/releases) (`constructcraft.exe`, `ccad.exe`, the portable `.zip` and the `.msi` installer) are built from this repository by the [release workflow](.github/workflows/release.yml) on GitHub-hosted runners and signed through SignPath; nothing built elsewhere is signed.
+The Windows files of each [release](https://github.com/francisreboucas/constructcraft/releases) (`constructcraft.exe`, `ccad.exe`, the portable `.zip` and the `.msi` installer) are built from this repository by the [release workflow](.github/workflows/release.yml) on GitHub-hosted runners and, once SignPath Foundation issues the certificate, signed through SignPath; nothing built elsewhere is signed.
 
 - Committers and reviewers: the [members of this repository](https://github.com/francisreboucas/constructcraft/graphs/contributors); changes from outside contributors are reviewed before they are merged.
 - Approvers: [Francis Rebouças](https://github.com/francisreboucas) approves each signing request.

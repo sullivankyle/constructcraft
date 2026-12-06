@@ -114,3 +114,60 @@ fn stairs_show_in_the_plan_of_the_level_they_rise_to() {
     assert!(lines(&mut s, ground, up).is_empty());
     assert!(count(&lines(&mut s, upper, up), LineStyle::Projection) > 0);
 }
+
+/// The lines of `element` in the floor plan of `level` in projection.
+fn projected(s: &mut Session, level: u64, element: u64) -> Vec<(glam::DVec2, glam::DVec2)> {
+    let d = s.drawing(plan_of(s, level)).unwrap();
+    d.prims
+        .iter()
+        .filter_map(|p| match p {
+            Prim::Line { a, b, style: LineStyle::Projection, element: Some(e), .. } if e.0 == element => Some((*a, *b)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The plan of the level a stair arrives at sees it only through the opening
+/// in its floor (issue #603): the slab hides what it covers, and the plan
+/// follows the opening when it changes.
+#[test]
+fn the_floor_above_hides_what_it_covers_of_a_stair() {
+    let mut s = Session::default();
+    let all = levels(&mut s);
+    let (ground, upper) = (all[0], all[1]);
+    let stair = id(&run(&mut s, "stair_create", json!({"start": [0, 0], "direction": 90, "level": ground})));
+    let (lo, hi) = {
+        let p = s.project();
+        let el = p.element(ElementId(stair)).unwrap();
+        let ElementKind::Stair(st) = &el.kind else { panic!() };
+        let g = cc_geom::stair_geom(p, el, st).unwrap();
+        let pts = g.steps.iter().flat_map(|st| st.outline.iter().copied());
+        pts.fold((glam::DVec2::splat(f64::MAX), glam::DVec2::splat(f64::MIN)), |(lo, hi), p| (lo.min(p), hi.max(p)))
+    };
+    let whole = projected(&mut s, upper, stair).len();
+    assert!(whole > 0);
+
+    // A slab over all of it, open over the upper half of the stair only (it runs along y).
+    let mid = (lo.y + hi.y) / 2.0;
+    let (x0, x1) = (lo.x - 0.1, hi.x + 0.1);
+    let opening = json!([[x0, mid], [x1, mid], [x1, hi.y + 0.1], [x0, hi.y + 0.1]]);
+    let boundary = json!([[-20, -20], [20, -20], [20, 20], [-20, 20]]);
+    let slab = run(&mut s, "floor_create", json!({"boundary": boundary, "openings": [opening], "level": upper}));
+    let slab = id(&slab);
+    let seen = projected(&mut s, upper, stair);
+    assert!(!seen.is_empty() && seen.len() < whole, "{} of {whole}", seen.len());
+    for (a, b) in &seen {
+        assert!(a.y >= mid - 1e-6 && b.y >= mid - 1e-6, "a line under the slab: {a} {b}");
+    }
+    // The ground floor plan is not affected by the slab above it.
+    assert!(!lines(&mut s, ground, stair).is_empty());
+
+    // Opened over the whole stair, the plan sees all of it again.
+    let opening = json!([[x0, lo.y - 0.1], [x1, lo.y - 0.1], [x1, hi.y + 0.1], [x0, hi.y + 0.1]]);
+    run(&mut s, "element_set", json!({"id": slab, "params": {"openings": [opening]}}));
+    assert_eq!(projected(&mut s, upper, stair).len(), whole);
+
+    // Closed, it sees none of it.
+    run(&mut s, "element_set", json!({"id": slab, "params": {"openings": []}}));
+    assert!(projected(&mut s, upper, stair).is_empty());
+}

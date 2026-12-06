@@ -267,7 +267,8 @@ fn wall_area(project: &Project, e: &Element, w: &cc_core::Wall, cache: &mut Memo
         Some((area, _)) => *area,
         None => project.wall_length(e, w) * project.wall_height(e, w),
     };
-    (gross - openings).max(0.0)
+    // A slanted wall's face is longer up its slope.
+    (gross - openings).max(0.0) * w.slant_area_factor()
 }
 
 /// A section as text: its size, with the profile's letter (I, U, L), a box
@@ -440,9 +441,10 @@ fn value_cached(project: &Project, geom: &ModelGeometry, e: &Element, field: Sch
                 let (base, top) = project.shaft_span(e, s);
                 Value::Length(top - base)
             }
-            (ElementKind::Door(_) | ElementKind::Window(_) | ElementKind::Niche(_), _) => {
-                ty.and_then(|t| t.opening_size()).map_or(Value::Missing, |(_, h)| Value::Length(h))
-            }
+            (
+                ElementKind::Door(_) | ElementKind::Window(_) | ElementKind::Niche(_) | ElementKind::WallOpening(_),
+                _,
+            ) => ty.and_then(|t| t.opening_size()).map_or(Value::Missing, |(_, h)| Value::Length(h)),
             (_, Some(TypeData::Railing { height, .. })) => Value::Length(*height),
             (_, Some(TypeData::CableTray { height, .. })) => Value::Size(*height),
             (ElementKind::Component(_), _) => {
@@ -451,7 +453,11 @@ fn value_cached(project: &Project, geom: &ModelGeometry, e: &Element, field: Sch
             _ => Value::Missing,
         },
         F::Width => match ty.map(|t| &t.data) {
-            _ if matches!(e.kind, ElementKind::Door(_) | ElementKind::Window(_) | ElementKind::Niche(_)) => {
+            _ if matches!(
+                e.kind,
+                ElementKind::Door(_) | ElementKind::Window(_) | ElementKind::Niche(_) | ElementKind::WallOpening(_)
+            ) =>
+            {
                 ty.and_then(|t| t.opening_size()).map_or(Value::Missing, |(w, _)| Value::Length(w))
             }
             Some(TypeData::Stair { width, .. } | TypeData::Ramp { width, .. }) => Value::Length(*width),

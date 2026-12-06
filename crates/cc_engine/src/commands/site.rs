@@ -327,6 +327,7 @@ impl Command for SiteContextImport {
                         top: None,
                         floors: Vec::new(),
                         sketch: None,
+                        plan_label: Default::default(),
                     };
                     let id = add_element(e, level, mass_type, ElementKind::Mass(mass));
                     if let Some(el) = e.element_mut(id) {

@@ -38,7 +38,7 @@ pub enum SizeArg {
 }
 
 impl SizeArg {
-    fn size(&self) -> Result<SheetSize> {
+    pub(crate) fn size(&self) -> Result<SheetSize> {
         let size = match self {
             SizeArg::Iso(s) => SheetSize::from_name(s).ok_or_else(|| {
                 EngineError::invalid(format!(
@@ -60,7 +60,7 @@ impl SizeArg {
 }
 
 /// A title block type by id or name.
-fn title_block_type(p: &Project, r: &Ref) -> Result<ElementTypeId> {
+pub(crate) fn title_block_type(p: &Project, r: &Ref) -> Result<ElementTypeId> {
     let id = refs::element_type(p, r)?;
     if p.title_blocks().contains(&id) { Ok(id) } else { Err(EngineError::invalid("not a title block type")) }
 }

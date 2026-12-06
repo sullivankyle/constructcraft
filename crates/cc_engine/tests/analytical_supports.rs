@@ -40,7 +40,7 @@ fn support_nodes_carry_their_restraint() {
     let mut s = Session::default();
     portal(&mut s);
     let m = run(&mut s, "analytical_model", json!({}));
-    assert_eq!(m["version"], json!(4));
+    assert_eq!(m["version"], json!(5));
     let fixed = node_at(&m, 0.0, 0.0, 0.0).expect("the fixed base");
     assert_eq!(fixed["support"], json!(true));
     assert_eq!(fixed["base_support"], json!("fixed"));

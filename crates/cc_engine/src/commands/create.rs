@@ -112,6 +112,15 @@ pub struct WallCreate {
     /// elevation frame, `[u, z]` meters along `start`→`end` and above its base. Straight walls only.
     #[serde(default)]
     pub profile: Option<Vec<super::sketch::CurveArg>>,
+    /// How the body stands: `Vertical` (default) or `Slanted`, leaning by `slant_angle` about its
+    /// base (straight walls that are not curtain walls, with no profile).
+    #[serde(default)]
+    pub cross_section: Option<String>,
+    /// Slanted walls: the lean from the vertical in degrees, at most 75 either way: positive
+    /// toward the exterior (left) face, negative toward the interior face. Given alone, it makes
+    /// the wall slanted. The layers keep their thicknesses measured horizontally.
+    #[serde(default)]
+    pub slant_angle: Option<f64>,
 }
 
 impl Command for WallCreate {
@@ -152,6 +161,13 @@ impl Command for WallCreate {
             spline,
             ..Default::default()
         };
+        if let Some(angle) = self.slant_angle {
+            wall.slant_angle = finite(angle, "slant_angle")?;
+            wall.cross_section = cc_core::wall_slant::CrossSection::Slanted;
+        }
+        if let Some(name) = &self.cross_section {
+            wall.cross_section = super::wall_slant::cross_section_arg(name)?;
+        }
         check_arc(p, type_id, &wall)?;
         super::wall_spline::check_wall(p, None, type_id, &wall)?;
         if let Some(curves) = &self.profile {
@@ -166,6 +182,7 @@ impl Command for WallCreate {
                 .map_err(super::wall_profile::profile_error)?;
             wall.profile = Some(profile);
         }
+        super::wall_slant::check_wall(p, None, type_id, &wall)?;
         create(s, t!("tx-create-wall"), level, Category::Wall, self.type_ref.as_ref(), ElementKind::Wall(wall))
     }
 }

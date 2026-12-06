@@ -261,6 +261,10 @@ pub(crate) fn element_json(s: &mut Session, id: ElementId) -> Option<Value> {
             if let Some(spline) = super::wall_spline::derived(p, &e, w) {
                 derived.insert("spline".into(), spline);
             }
+            // A slanted wall's lean: angle, how far its top stands out, thickness square to its faces.
+            if let Some(slant) = super::wall_slant::derived(p, &e, w) {
+                derived.insert("slant".into(), slant);
+            }
             derived.insert("height".into(), json!(p.wall_height(&e, w)));
             derived.insert("thickness".into(), json!(p.thickness_of(&e)));
             // The face of its elevation profile: area, lowest and highest points above its base, span.
@@ -498,6 +502,16 @@ pub(crate) fn element_json(s: &mut Session, id: ElementId) -> Option<Value> {
         derived.insert("depth".into(), json!(r.depth));
         derived.insert("face".into(), json!(if r.side > 0.0 { "left" } else { "right" }));
         derived.insert("volume".into(), json!(wall.recess_volume(r)));
+    }
+    // A wall opening: the hole as the wall was cut (none when it lies outside a profiled wall).
+    if let ElementKind::WallOpening(h) = &e.kind
+        && let Some((wall, o)) =
+            geom.walls.get(&h.host).and_then(|w| w.openings.iter().find(|o| o.element == id).map(|o| (w, o)))
+    {
+        derived.insert("width".into(), json!(o.u1 - o.u0));
+        derived.insert("height".into(), json!(o.z1 - o.z0));
+        derived.insert("sill".into(), json!(o.z0 - wall.base_z));
+        derived.insert("area".into(), json!((o.u1 - o.u0) * (o.z1 - o.z0)));
     }
     // A foundation's plan area, exact for arc strips and slabs drawn with curves.
     if let Some(f) = geom.foundations.get(&id) {
@@ -808,7 +822,9 @@ impl Command for ScheduleTable {
     }
 }
 
-/// The project's groups with their members.
+/// The project's groups, by name: id, name, members, the group each was
+/// placed from (`source`, or null) and its base point (`base`, the low
+/// corner of its members' plan extents, where `group_place` puts `position`).
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GroupsList {}
@@ -817,11 +833,21 @@ impl Command for GroupsList {
     const NAME: &'static str = "groups_list";
     const KIND: CommandKind = CommandKind::Query;
     fn run(self, s: &mut Session) -> Result<Value> {
-        Ok(s.project()
-            .groups
-            .iter()
-            .map(|(id, g)| json!({"id": id.0, "name": g.name, "members": g.members.iter().map(|m| m.0).collect::<Vec<_>>()}))
-            .collect())
+        let mut groups: Vec<(cc_core::GroupId, cc_core::Group)> =
+            s.project().groups.iter().map(|(id, g)| (*id, g.clone())).collect();
+        groups.sort_by(|a, b| a.1.name.cmp(&b.1.name).then(a.0.cmp(&b.0)));
+        let mut out = Vec::new();
+        for (id, g) in groups {
+            let base = super::modify::group_base(s, id).map(|b| [b.x, b.y]);
+            out.push(json!({
+                "id": id.0,
+                "name": g.name,
+                "members": g.members.iter().map(|m| m.0).collect::<Vec<_>>(),
+                "source": g.source.map(|s| s.0),
+                "base": base,
+            }));
+        }
+        Ok(Value::Array(out))
     }
 }
 

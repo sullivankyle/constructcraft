@@ -797,6 +797,7 @@ impl Command for RebarCopy {
                 return Err(EngineError::invalid("a host cannot be copied to itself"));
             }
             super::wall_spline::refuse(p, id, "it takes no reinforcement yet")?;
+            super::wall_slant::refuse(p, id, "it takes no reinforcement yet")?;
             if host_kind(p, e) != Some(kind) || !same_section(p, source, e) {
                 return Err(EngineError::invalid(format!(
                     "element {} is not a host of the same kind and section as {}",

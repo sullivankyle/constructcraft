@@ -1,4 +1,4 @@
-//! Home screen: open or create a project, recent projects and samples.
+//! Home screen: open or create a project, recent projects, components and samples.
 
 use crate::actions;
 use crate::icons::{self, Icon};
@@ -30,6 +30,16 @@ fn sample_name(name: &str) -> Option<&'static str> {
 }
 
 pub fn show(ui: &mut Ui, state: &mut AppState) {
+    // The window's title row (the window has no system title bar).
+    let title = crate::title_bar::title(state);
+    egui::Panel::top("home-title-bar")
+        .frame(
+            egui::Frame::new()
+                .fill(PALETTE.panel)
+                .stroke(Stroke::new(1.0, PALETTE.border))
+                .inner_margin(egui::Margin::symmetric(10, 4)),
+        )
+        .show(ui, |ui| crate::title_bar::row(ui, &title, |_| {}));
     egui::Panel::left("home-sidebar")
         .frame(egui::Frame::new().fill(PALETTE.surface).inner_margin(egui::Margin::symmetric(24, 24)))
         .resizable(false)
@@ -160,6 +170,9 @@ fn content(ui: &mut Ui, state: &mut AppState) {
         }
 
         ui.add_space(28.0);
+        components(ui, state);
+
+        ui.add_space(28.0);
         section_bar(ui, &t!("home-samples"));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(18.0, 18.0);
@@ -178,12 +191,85 @@ fn content(ui: &mut Ui, state: &mut AppState) {
 }
 
 fn section_bar(ui: &mut Ui, title: &str) {
+    section_bar_with(ui, title, &[]);
+}
+
+/// A section's title bar with `actions` (icon and label) at its right, the first one rightmost;
+/// returns the index of the one clicked.
+fn section_bar_with(ui: &mut Ui, title: &str, actions: &[(Icon, String)]) -> Option<usize> {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
     ui.painter().rect_filled(rect, 0.0, PALETTE.surface);
     let font = egui::FontId::new(13.0, theme::semibold());
     let pos = egui::pos2(rect.left() + 20.0, rect.center().y);
     ui.painter().text(pos, Align2::LEFT_CENTER, title.to_uppercase(), font, PALETTE.text);
+    let mut clicked = None;
+    let mut right = rect.right() - 8.0;
+    let font = egui::FontId::proportional(13.0);
+    for (i, (icon, label)) in actions.iter().enumerate() {
+        let text_w = ui.painter().layout_no_wrap(label.clone(), font.clone(), PALETTE.text).size().x;
+        let min = egui::pos2(right - text_w - 42.0, rect.top() + 6.0);
+        let button = Rect::from_min_max(min, egui::pos2(right, rect.bottom() - 6.0));
+        right = button.left() - 8.0;
+        let r = ui.interact(button, ui.id().with(("section-action", title, i)), Sense::click());
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+        let painter = ui.painter();
+        let fill = if r.hovered() { PALETTE.hover } else { PALETTE.canvas };
+        painter.rect_filled(button, theme::RADIUS as f32, fill);
+        let border = if r.hovered() { PALETTE.border_strong } else { PALETTE.border };
+        painter.rect_stroke(button, theme::RADIUS as f32, Stroke::new(1.0, border), StrokeKind::Inside);
+        let icon_rect = Rect::from_center_size(egui::pos2(button.left() + 17.0, button.center().y), vec2(15.0, 15.0));
+        icons::paint(painter, icon_rect, *icon, PALETTE.text_muted);
+        let at = egui::pos2(button.left() + 32.0, button.center().y);
+        painter.text(at, Align2::LEFT_CENTER, label, font.clone(), PALETTE.text);
+        if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            clicked = Some(i);
+        }
+    }
     ui.add_space(18.0);
+    clicked
+}
+
+/// Components (#577): make one or open a file, and the component files used last, each opening
+/// in the component environment.
+fn components(ui: &mut Ui, state: &mut AppState) {
+    let buttons = [(Icon::New, t!("action-new-component")), (Icon::Open, t!("home-open-component"))];
+    match section_bar_with(ui, &t!("home-components"), &buttons) {
+        Some(0) => actions::new_component_from_home(state),
+        Some(1) => actions::open_component_file(state),
+        _ => {}
+    }
+    let recent = state.recent_components.clone();
+    if recent.is_empty() {
+        ui.add_space(8.0);
+        ui.label(RichText::new(t!("home-components-empty")).color(PALETTE.text_faint));
+        return;
+    }
+    let mut remove = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(18.0, 18.0);
+        for path in &recent {
+            let exists = path.exists();
+            let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let thumb = if exists { thumbnails::component_file(path) } else { None };
+            if thumb.as_ref().is_some_and(|f| !f.exists()) && state.requested_components.insert(path.clone()) {
+                state.thumbnail_jobs.push(Job::Component(path.clone()));
+            }
+            let r = card(ui, &name, thumb.as_deref(), exists);
+            let r = r.on_hover_text(if exists { path.display().to_string() } else { t!("home-missing") });
+            if r.clicked() && exists {
+                actions::edit_component_file(state, path.clone());
+            }
+            r.context_menu(|ui| {
+                if ui.button(t!("home-remove")).clicked() {
+                    remove = Some(path.clone());
+                    ui.close();
+                }
+            });
+        }
+    });
+    if let Some(path) = remove {
+        state.recent_components.retain(|p| *p != path);
+    }
 }
 
 /// A project card: thumbnail (or placeholder) and name.

@@ -26,6 +26,8 @@ use std::time::Duration;
 const LANGUAGE_KEY: &str = "language";
 /// eframe storage key of the recent projects (one path per line).
 const RECENT_KEY: &str = "recent_files";
+/// eframe storage key of the recent component files (one path per line).
+const RECENT_COMPONENTS_KEY: &str = "recent_components";
 /// eframe storage key of the component library folders (one path per line).
 const LIBRARY_KEY: &str = "component_library_folders";
 /// eframe storage key of the interface theme ("system", "light" or "dark").
@@ -520,6 +522,8 @@ pub fn load(state: &mut AppState, get: impl Fn(&str) -> Option<String>, zoom: f3
     state.prefs = Preferences::read(&get, zoom);
     state.ribbon_collapsed = state.prefs.ribbon_collapsed;
     state.recent = get(RECENT_KEY).map(|v| path_lines(&v, state.prefs.recent_count)).unwrap_or_default();
+    state.recent_components =
+        get(RECENT_COMPONENTS_KEY).map(|v| path_lines(&v, state.prefs.recent_count)).unwrap_or_default();
     state.updates.last_check = get(UPDATE_LAST_KEY).and_then(|v| v.trim().parse().ok());
     state.updates.skipped = get(UPDATE_SKIPPED_KEY).and_then(|v| crate::update::Version::parse(&v));
 }
@@ -530,6 +534,8 @@ pub fn save(state: &AppState, mut set: impl FnMut(&str, String)) {
     state.prefs.write(&mut set);
     let recent: Vec<PathBuf> = state.recent.iter().take(state.prefs.recent_count).cloned().collect();
     set(RECENT_KEY, join_paths(&recent));
+    let components: Vec<PathBuf> = state.recent_components.iter().take(state.prefs.recent_count).cloned().collect();
+    set(RECENT_COMPONENTS_KEY, join_paths(&components));
     let updates = &state.updates;
     set(UPDATE_LAST_KEY, updates.last_check.map(|t| t.to_string()).unwrap_or_default());
     set(UPDATE_SKIPPED_KEY, updates.skipped.map(|v| v.to_string()).unwrap_or_default());
@@ -839,8 +845,11 @@ fn general(ui: &mut Ui, state: &mut AppState) {
         settings::combo(ui, "language", COMBO_WIDTH, &mut lang, Language::ALL, |l| l.native_name().to_string());
         crate::actions::set_language(state, lang);
     });
-    settings::group(ui, &t!("pref-group-updates"));
-    settings::switch_setting(ui, &t!("update-auto"), Some(&t!("update-auto-hint")), &mut state.prefs.check_updates);
+    // The Store updates its package: there is nothing to turn on or off.
+    if !crate::update::store_install() {
+        settings::group(ui, &t!("pref-group-updates"));
+        settings::switch_setting(ui, &t!("update-auto"), Some(&t!("update-auto-hint")), &mut state.prefs.check_updates);
+    }
     settings::group(ui, &t!("group-import"));
     settings::switch_setting(ui, &t!("label-cad-blocks"), Some(&t!("hint-cad-blocks")), &mut state.prefs.cad_blocks);
 }

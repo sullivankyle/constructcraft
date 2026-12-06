@@ -1242,16 +1242,23 @@ impl ModelGeometry {
                     };
                     (global(resolve_join(&local, me, true)), global(resolve_join(&local, me, false)))
                 };
-                let mut g = WallGeom::new(e.id, lines[i].clone(), base_z, top_z, start_join, end_join, layers);
+                let mut g =
+                    WallGeom::new(e.id, lines[i].clone(), base_z, top_z, start_join.clone(), end_join.clone(), layers);
+                // A slanted wall leans about its base; one that cannot lean stands upright.
+                if w.slant_conflict(curtains[i].is_some()).is_none() {
+                    g.slant = w.slant();
+                }
                 // A profile short of an end or running on past it along the wall's line: the
                 // body ends square where it does.
                 if let Some(c) = &chains {
                     let (a, b) = c.span();
                     if a.abs() > END_REACH {
                         g.start_ext = (a, a);
+                        g.start_tip.clear();
                     }
                     if (b - g.length).abs() > END_REACH {
                         g.end_ext = (b, b);
+                        g.end_tip.clear();
                     }
                 }
                 g.core = core;
@@ -1344,6 +1351,7 @@ impl ModelGeometry {
         let mut symbols = Vec::new();
         let mut memo = OpeningMemo::default();
         for wall in self.walls.values() {
+            let from = symbols.len();
             for o in &wall.openings {
                 let Some(e) = project.element(o.element) else { continue };
                 symbols.extend(opening_symbols(project, e, wall, o));
@@ -1382,6 +1390,12 @@ impl ModelGeometry {
                 if let Some(pieces) = self.solids.get_mut(first..) {
                     crate::join_pieces(pieces);
                 }
+                // In a slanted wall the door or window leans with it.
+                if wall.slant != 0.0 {
+                    for piece in self.solids.get_mut(first..).into_iter().flatten() {
+                        piece.shear(wall.base_z, wall.normal * wall.slant);
+                    }
+                }
                 fills.insert(e.id, placed);
             }
             // A niche is picked in elevations by the outline of its recess, just off its face.
@@ -1396,11 +1410,32 @@ impl ModelGeometry {
                     lines: Vec::new(),
                 });
             }
+            shear_symbols(symbols.get_mut(from..).unwrap_or_default(), wall);
         }
         self.opening_fills = fills;
         self.opening_symbols = symbols;
     }
+}
 
+/// Leans the opening symbols a slanted wall hosts with it.
+fn shear_symbols(symbols: &mut [OpeningSymbol], wall: &WallGeom) {
+    if wall.slant == 0.0 {
+        return;
+    }
+    let lean = wall.normal * wall.slant;
+    let shear = |p: &mut DVec3| *p += lean.extend(0.0) * (p.z - wall.base_z);
+    for s in symbols.iter_mut() {
+        s.outline.iter_mut().for_each(shear);
+        for (a, b, _) in &mut s.lines {
+            shear(a);
+            shear(b);
+        }
+        let n = s.normal;
+        s.normal = DVec3::new(n.x, n.y, n.z - lean.dot(n.truncate())).normalize_or_zero();
+    }
+}
+
+impl ModelGeometry {
     fn build_slabs(&mut self, project: &Project) {
         // Roofs joined to others first: what each keeps (see [`crate::roof_join`]).
         let joins = crate::roof_join::resolve(project);

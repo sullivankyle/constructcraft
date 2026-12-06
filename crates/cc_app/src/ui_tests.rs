@@ -202,6 +202,32 @@ fn icon_gallery_snapshots() {
     results.unwrap();
 }
 
+/// #564: the window has no system title bar; the ribbon's first row and
+/// the home screen carry the window buttons, and the title names the file.
+/// On macOS the system draws them, so the app draws none.
+#[test]
+fn the_title_row_has_the_window_buttons() {
+    let buttons = [t!("window-minimize"), t!("window-maximize"), t!("window-close")];
+    let own = crate::title_bar::own_buttons();
+    let state = sample_state();
+    let title = crate::title_bar::title(&state);
+    assert!(title.starts_with("ConstructCraft — "), "{title}");
+    let harness = ribbon_harness(state, 1100.0);
+    for label in &buttons {
+        let found = harness.query_by_role_and_label(Role::Button, label).is_some();
+        assert_eq!(found, own, "ribbon: {label}");
+    }
+    let mut state = sample_state();
+    state.show_home = true;
+    let harness = themed_harness(state, egui::vec2(900.0, 500.0), egui::Theme::Light, |ui, state| {
+        crate::home::show(ui, state);
+    });
+    for label in &buttons {
+        let found = harness.query_by_role_and_label(Role::Button, label).is_some();
+        assert_eq!(found, own, "home: {label}");
+    }
+}
+
 /// A ribbon wider than the window scrolls with arrows at its ends.
 #[test]
 fn narrow_ribbon_scrolls() {
@@ -446,6 +472,19 @@ fn ribbon_buttons_are_accessible() {
     for node in harness.query_all_by_role(Role::Button) {
         found.insert(node.accesskit_node().label().unwrap_or_default());
     }
+    // A selected group, and the group being edited, add the Group commands.
+    for edit in [false, true] {
+        let (mut state, g) = grouped_state();
+        crate::group_ui::select(&mut state, g);
+        if edit {
+            crate::group_ui::edit(&mut state, g);
+        }
+        state.ribbon_tab = RibbonTab::Modify;
+        let harness = ribbon_harness(state, 2400.0);
+        for node in harness.query_all_by_role(Role::Button) {
+            found.insert(node.accesskit_node().label().unwrap_or_default());
+        }
+    }
     let state = sample_state();
     // Zoom to Fit lives in each view's bar (and ZE), not in a tab.
     let hidden = [UiCommand::CommandPalette, UiCommand::ToggleRibbon, UiCommand::ZoomFit];
@@ -484,6 +523,33 @@ fn wall_tool_draw_modes_are_in_its_modify_tab() {
         harness.run();
         assert_eq!(harness.state().wall_mode, mode, "{label}");
     }
+    harness.state_mut().set_tool(Tool::Select);
+    assert_eq!(harness.state().ribbon_tab, RibbonTab::Architecture, "back to the tab shown before");
+}
+
+/// The Component tool opens *Modify | Place Component*, whose highlighted
+/// Component group makes, loads or browses for components; leaving the tool
+/// goes back to the tab shown before.
+#[test]
+fn component_tool_opens_its_modify_tab() {
+    use crate::commands::UiCommand;
+    use crate::tools::Tool;
+    let mut state = sample_state();
+    state.ribbon_tab = RibbonTab::Architecture;
+    let table = state.project().types_of(cc_core::Category::Component).map(|t| t.id).next().unwrap();
+    state.set_tool(Tool::Component { type_id: table });
+    assert_eq!(state.ribbon_tab, RibbonTab::Modify);
+    let mut harness = ribbon_harness(state, 2400.0);
+    let tool = crate::i18n::tr("tool-component");
+    let title = format!("{} | {}", t!("ribbon-modify"), t!("ribbon-place-tool", "tool" => tool));
+    assert!(harness.query_by_label(&title).is_some(), "the tab names the tool");
+    for command in [UiCommand::NewComponent, UiCommand::LoadComponent, UiCommand::ComponentLibrary] {
+        let label = command.label(harness.state());
+        assert!(harness.query_by_label(&label).is_some(), "{label}");
+    }
+    harness.get_by_role_and_label(Role::Button, &UiCommand::ComponentLibrary.label(harness.state())).click();
+    harness.run();
+    assert!(harness.state().dialogs.library.is_some(), "the library opens");
     harness.state_mut().set_tool(Tool::Select);
     assert_eq!(harness.state().ribbon_tab, RibbonTab::Architecture, "back to the tab shown before");
 }
@@ -809,6 +875,56 @@ fn the_niche_tool_takes_a_sill_and_the_door_tool_none() {
     harness.run();
     assert!(harness.query_by_label(&t!("prop-sill")).is_none());
     assert!(harness.query_by_label(&t!("prop-flip-hand")).is_some(), "the door's options are there");
+}
+
+/// Issue #567: the Wall Opening button of the ribbon picks the tool (making
+/// the project's first wall opening type), a click on a wall places a hole
+/// there, and its width typed in the palette resizes that opening alone.
+#[test]
+fn the_wall_opening_tool_places_holes_resized_in_the_palette() {
+    use cc_core::Category;
+    let mut state = sample_state();
+    state.ribbon_tab = RibbonTab::Architecture;
+    assert!(state.project().default_type(Category::WallOpening).is_none());
+    let mut harness = ribbon_harness(state, 1600.0);
+    let label = crate::commands::UiCommand::Place(Category::WallOpening).label(harness.state());
+    assert_eq!(label, t!("tool-wall-opening"));
+    harness.get_by_role_and_label(Role::Button, &label).click();
+    harness.run();
+    let state = harness.state_mut();
+    let ty = state.project().default_type(Category::WallOpening).expect("a wall opening type was made");
+    assert!(
+        matches!(state.tool, crate::tools::Tool::Hosted { category: Category::WallOpening, type_id } if type_id == ty)
+    );
+    let sill = place_and_read_sill(state);
+    assert!(sill.abs() < 1e-9, "from the floor: {sill}");
+    let placed = state.selection.iter().next().copied().unwrap();
+    assert!(matches!(state.project().element(placed).unwrap().kind, cc_core::ElementKind::WallOpening(_)));
+    let host = state.project().element(placed).and_then(|e| e.as_hosted()).unwrap().host;
+    assert!(state.session.geometry().walls[&host].openings.iter().any(|o| o.element == placed));
+
+    // The palette: no hand or facing, the width typed in.
+    let mut state = std::mem::replace(harness.state_mut(), sample_state());
+    state.set_tool(crate::tools::Tool::Select);
+    state.selection = [placed].into_iter().collect();
+    let mut harness = themed_harness(state, egui::vec2(360.0, 1600.0), egui::Theme::Light, |ui, state| {
+        crate::properties::show(ui, state);
+    });
+    harness.run();
+    assert!(harness.query_by_label(&t!("prop-flip-hand")).is_none());
+    let width = length_with_unit(harness.state(), 0.9);
+    let field = harness.query_all_by_role(Role::SpinButton).find(|n| n.value().as_deref() == Some(width.as_str()));
+    field.unwrap_or_else(|| panic!("a width field showing {width}")).focus();
+    harness.run();
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.query_all_by_role(Role::SpinButton).find(|n| n.is_focused()).unwrap().type_text(&length_text(1.2));
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    let state = harness.state_mut();
+    let new_type = state.project().element(placed).unwrap().type_id;
+    assert_ne!(new_type, ty, "a type of the new size");
+    let (w, h) = state.project().element_type(new_type).and_then(|t| t.opening_size()).unwrap();
+    assert!((w - 1.2).abs() < 1e-9 && (h - 2.1).abs() < 1e-9, "{w} x {h}");
 }
 
 /// The options bar of the window and niche tools, written as PNG files to
@@ -1868,6 +1984,31 @@ fn app_harness(state: AppState) -> Harness<'static, AppState> {
         crate::ribbon::ribbon(ui, state);
         crate::dialogs::show(ui.ctx(), state);
     })
+}
+
+/// Backspace deletes the selection in the Select tool, since a Mac keyboard
+/// has no Delete key, but not while a drawing tool is on, where it takes
+/// back the last segment (issue #581).
+#[test]
+fn backspace_deletes_the_selection_in_the_select_tool() {
+    let mut state = sample_state();
+    let level = state.project().levels[0].id.0;
+    let args = serde_json::json!({"level": level, "start": [100, 100], "end": [106, 100], "height": 3.0});
+    let wall = cc_core::ElementId(state.session.execute("wall_create", args).unwrap()["id"].as_u64().unwrap());
+    state.selection = [wall].into_iter().collect();
+    let type_id = state.project().default_type(cc_core::Category::Wall).unwrap();
+    state.tool = crate::tools::Tool::Wall { type_id };
+    let mut harness = app_harness(state);
+    harness.run();
+    harness.key_press(egui::Key::Backspace);
+    harness.run();
+    assert!(harness.state().project().element(wall).is_some(), "a drawing tool keeps the selection");
+
+    harness.state_mut().tool = crate::tools::Tool::Select;
+    harness.run();
+    harness.key_press(egui::Key::Backspace);
+    harness.run();
+    assert!(harness.state().project().element(wall).is_none(), "Backspace deletes like Delete");
 }
 
 /// Preferences opens from the File tab and with Ctrl+,.
@@ -5506,6 +5647,16 @@ fn every_dialog_keeps_its_body_inside() {
         ("obj import".into(), Box::new(|s| s.dialogs.obj_import = Some(std::path::PathBuf::from("a model.obj")))),
         ("gltf import".into(), Box::new(|s| s.dialogs.obj_import = Some(std::path::PathBuf::from("a model.glb")))),
         ("grid frame".into(), Box::new(crate::grid_frame_ui::open)),
+        (
+            "group rename".into(),
+            Box::new(|s| {
+                let g = make_group(s, "A group with a rather long name to rename");
+                crate::group_ui::open_rename(s, g);
+                if let Some(d) = s.dialogs.group_rename.as_mut() {
+                    d.error = Some(t!("msg-group-name-taken", "name" => d.name.clone()));
+                }
+            }),
+        ),
         ("steel building".into(), Box::new(crate::steel_building_ui::open)),
         (
             "wall framing".into(),
@@ -8342,6 +8493,51 @@ fn a_spline_walls_palette_shows_its_length_only() {
     assert!(harness.query_by_label(&t!("section-wall-profile")).is_none());
 }
 
+/// Issue #546: a wall's palette picks its cross-section; slanted, it shows
+/// its angle from the vertical, which leans the wall.
+#[test]
+fn a_walls_palette_slants_it() {
+    use cc_core::wall_slant::CrossSection;
+    let mut state = sample_state();
+    let level = state.project().levels[0].id.0;
+    let args = serde_json::json!({"level": level, "start": [100, 110], "end": [106, 110]});
+    let wall = cc_core::ElementId(state.session.execute("wall_create", args).unwrap()["id"].as_u64().unwrap());
+    state.set_tool(crate::tools::Tool::Select);
+    state.selection = [wall].into_iter().collect();
+    let the_wall =
+        |h: &Harness<'static, AppState>| h.state().project().element(wall).unwrap().as_wall().unwrap().clone();
+    let mut harness = wall_palette_harness(state);
+    harness.run();
+    // The angle reads `0.0°` (half-degree steps); the arc angle `0°`.
+    let zero_spins = |h: &Harness<'static, AppState>| {
+        h.query_all_by_role(Role::SpinButton).filter(|n| n.value().as_deref() == Some("0.0°")).count()
+    };
+    let before = zero_spins(&harness);
+
+    let vertical = t!("wall-section-vertical");
+    let combo = harness.query_all_by_role(Role::ComboBox).find(|n| n.value().as_deref() == Some(vertical.as_str()));
+    combo.expect("the cross-section combo").click();
+    harness.run();
+    harness.get_by_label(&t!("wall-section-slanted")).click();
+    harness.run();
+    assert_eq!(the_wall(&harness).cross_section, CrossSection::Slanted);
+    assert_eq!((before, zero_spins(&harness)), (0, 1), "the angle row");
+    // Type an angle into it.
+    harness
+        .query_all_by_role(Role::SpinButton)
+        .find(|n| n.value().as_deref() == Some("0.0°"))
+        .expect("the angle")
+        .focus();
+    harness.run();
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.query_all_by_role(Role::SpinButton).find(|n| n.is_focused()).unwrap().type_text("12");
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    let w = the_wall(&harness);
+    assert!((w.slant_angle - 12.0).abs() < 1e-9 && w.is_slanted(), "{}", w.slant_angle);
+    assert!(harness.state().session.geom().walls[&wall].slant > 0.2);
+}
+
 /// Trim/extend refuses a spline wall with the localized reason in the status bar.
 #[test]
 fn trimming_a_spline_wall_says_why_not() {
@@ -9729,4 +9925,244 @@ fn switching_the_projection_is_an_edit_of_the_3d_view() {
     );
     crate::view3d::set_home(&mut state, view, None);
     assert!(matches!(state.project().view(view).unwrap().kind, cc_core::ViewKind::ThreeD { home: None, .. }));
+}
+
+/// A view takes a scale that is not in the list (#562): *Custom…* opens a field, 1:30 typed and
+/// confirmed with Enter sets it, and the list then shows it.
+#[test]
+fn a_view_takes_a_custom_scale() {
+    let mut state = sample_state();
+    let plan = sample_view(&state, cc_core::View::is_plan);
+    state.active_view = Some(plan);
+    let draw: fn(&mut egui::Ui, &mut AppState) = |ui, state| crate::properties::show(ui, state);
+    let mut harness = themed_harness(state, egui::vec2(360.0, 1600.0), egui::Theme::Light, draw);
+    let scale = harness.state().project().view(plan).unwrap().scale;
+    let shown = cc_core::scale::label(cc_core::MeasurementSystem::Metric, scale);
+    harness.query_all_by_role(Role::ComboBox).find(|n| n.value().as_deref() == Some(shown.as_str())).unwrap().click();
+    harness.run();
+    harness.get_by_label(&t!("scale-custom")).click();
+    harness.run();
+    harness.run();
+    let field = harness.query_all_by_role(Role::TextInput).find(|n| n.is_focused());
+    field.expect("the custom scale field has the focus").type_text("1:30");
+    harness.run();
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    assert_eq!(harness.state().project().view(plan).unwrap().scale, 30);
+    assert!(harness.query_all_by_role(Role::ComboBox).any(|n| n.value().as_deref() == Some("1:30")));
+}
+
+/// Issue #565: the view bar of a plan sets its detail level, visual style and scale (the usual
+/// ones and any other typed in its menu); a 3D view's bar has no scale.
+#[test]
+fn the_view_bar_sets_detail_style_and_scale() {
+    use crate::i18n::tr;
+    let project = sample_state().session.doc.project;
+    let plan = project.views_of(cc_core::ViewCategory::FloorPlan).next().unwrap().id;
+    let mut harness = tabs_harness(&[plan]);
+    harness.run();
+    let view = |h: &Harness<'static, Tabs>| h.state().state.project().view(plan).unwrap().clone();
+
+    harness.get_by_label(&t!("prop-detail-level")).click();
+    harness.run();
+    harness.get_by_label(&tr(cc_core::DetailLevel::Fine.key())).click();
+    harness.run();
+    assert_eq!(view(&harness).detail, cc_core::DetailLevel::Fine);
+
+    harness.get_by_label(&t!("prop-visual-style")).click();
+    harness.run();
+    harness.get_by_label(&tr(cc_core::VisualStyle::Wireframe.key())).click();
+    harness.run();
+    assert_eq!(view(&harness).style(), cc_core::VisualStyle::Wireframe);
+
+    harness.get_by_label(&t!("prop-scale")).click();
+    harness.run();
+    harness.get_by_label("1:20").click();
+    harness.run();
+    assert_eq!(view(&harness).scale, 20);
+    // Any other scale, typed in the menu's field.
+    harness.get_by_label(&t!("prop-scale")).click();
+    harness.run();
+    harness.query_all_by_role(Role::TextInput).next().unwrap().click();
+    harness.run();
+    harness.query_all_by_role(Role::TextInput).next().unwrap().type_text("1:30");
+    harness.run();
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    assert_eq!(view(&harness).scale, 30);
+
+    let state = sample_state();
+    let three_d = project.views_of(cc_core::ViewCategory::ThreeD).next().unwrap().id;
+    let bar = crate::canvas::ViewBar::of(&state, three_d);
+    assert!(bar.scale.is_none() && bar.detail.is_some() && bar.style.is_some());
+    let sheet = project.views_of(cc_core::ViewCategory::Sheet).next().unwrap().id;
+    let bar = crate::canvas::ViewBar::of(&state, sheet);
+    assert!(bar.scale.is_none() && bar.detail.is_none() && bar.style.is_none());
+}
+
+/// Issue #577: the home screen lists the component files used last; a click opens one in the
+/// component environment over a new project when none is open, and New Component opens its
+/// dialog.
+#[test]
+fn home_components_open_in_the_component_environment() {
+    let mut state = sample_state();
+    let dir = std::env::temp_dir().join(format!("ccad-home-components-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let door = state
+        .project()
+        .component_types()
+        .find(|t| t.category() == cc_core::Category::Door)
+        .and_then(|t| match &t.data {
+            cc_core::TypeData::Component { component, .. } => Some(component.clone()),
+            _ => None,
+        })
+        .unwrap();
+    let path = dir.join("porta.ccomp");
+    state.session.run(cc_engine::commands::io::ComponentSave { component: door, path: path.clone() }).unwrap();
+    crate::actions::run_pending(&mut state, crate::state::PendingAction::Close);
+    state.recent_components = vec![path.clone()];
+    assert!(!state.project_open && state.show_home);
+    let draw: fn(&mut egui::Ui, &mut AppState) = |ui, state| {
+        if state.show_home {
+            crate::home::show(ui, state);
+        }
+        crate::new_component_dialog::show(ui.ctx(), state);
+    };
+    let mut harness = themed_harness(state, egui::vec2(1000.0, 700.0), egui::Theme::Light, draw);
+    harness.get_by_label("porta").click();
+    harness.run();
+    crate::jobs::wait(harness.state_mut());
+    let state = harness.state();
+    assert!(state.project_open && !state.show_home, "a new project holds it");
+    let env = state.component_env.as_ref().expect("the component environment is open");
+    assert_eq!(state.project().element_type(env.type_id).map(|t| t.category()), Some(cc_core::Category::Door));
+
+    // New Component from the home screen of an open project: its dialog, over that project.
+    let mut state = harness.into_state();
+    state.component_env = None;
+    state.show_home = true;
+    let mut harness = themed_harness(state, egui::vec2(1000.0, 700.0), egui::Theme::Light, draw);
+    harness.get_by_label(&t!("action-new-component")).click();
+    harness.run();
+    assert!(harness.state().dialogs.new_component.is_some() && !harness.state().show_home);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Two walls of the sample grouped as `name`.
+fn make_group(state: &mut AppState, name: &str) -> cc_core::GroupId {
+    let walls: Vec<u64> = state.project().elements_of(cc_core::Category::Wall).map(|e| e.id.0).take(2).collect();
+    let out = state.session.execute("group_create", serde_json::json!({"ids": walls, "name": name})).unwrap();
+    cc_core::GroupId(out["id"].as_u64().unwrap())
+}
+
+/// The sample with a group of two walls named "Pair".
+fn grouped_state() -> (AppState, cc_core::GroupId) {
+    let mut state = sample_state();
+    let g = make_group(&mut state, "Pair");
+    (state, g)
+}
+
+/// The project browser lists the groups (issue #568): a click selects one,
+/// its menu renames it (in a dialog) and deletes it with its elements.
+#[test]
+fn the_browser_lists_groups_and_their_menu_acts_on_them() {
+    let (state, g) = grouped_state();
+    let mut harness = themed_harness(state, egui::vec2(400.0, 1400.0), egui::Theme::Light, |ui, state| {
+        egui::ScrollArea::vertical().show(ui, |ui| crate::browser::show(ui, state));
+        crate::dialogs::show(ui.ctx(), state);
+    });
+    harness.run();
+    assert!(harness.query_by_label(&format!("{}  ", t!("browser-groups"))).is_some(), "the Groups node");
+    harness.get_by_label("Pair  ").click();
+    harness.run();
+    let members = harness.state().project().groups[&g].members.clone();
+    assert_eq!(harness.state().selection, members, "a click selects the group");
+
+    harness.get_by_label("Pair  ").click_secondary();
+    harness.run();
+    harness.get_by_label(&format!("{}…", t!("browser-rename"))).click();
+    harness.run();
+    assert!(harness.state().dialogs.group_rename.is_some());
+    let name = t!("col-name");
+    let field = harness.get_by_role_and_label(Role::TextInput, &name);
+    field.focus();
+    harness.run();
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.get_by_role_and_label(Role::TextInput, &t!("col-name")).type_text("Pair twin");
+    harness.run();
+    harness.get_by_label(&t!("action-ok")).click();
+    harness.run();
+    assert!(harness.state().dialogs.group_rename.is_none(), "{:?}", harness.state().dialogs.group_rename);
+    assert_eq!(harness.state().project().groups[&g].name, "Pair twin");
+
+    let before = harness.state().project().elements.len();
+    harness.get_by_label("Pair twin  ").click_secondary();
+    harness.run();
+    harness.get_by_label(&t!("browser-delete")).click();
+    harness.run();
+    assert!(harness.state().project().groups.is_empty());
+    assert!(harness.state().project().elements.len() < before, "the walls went with the group");
+    assert!(harness.query_by_label(&format!("{}  ", t!("browser-groups"))).is_none(), "no groups, no node");
+}
+
+/// With a group selected, Modify holds Edit Group, Rename Group and Place
+/// Group; Edit Group lets one member be picked and taken out, and Finish
+/// ends it. The properties palette names the group and renames it.
+#[test]
+fn the_modify_tab_edits_and_renames_the_selected_group() {
+    let (mut state, g) = grouped_state();
+    crate::group_ui::select(&mut state, g);
+    state.ribbon_tab = RibbonTab::Modify;
+    let mut harness = themed_harness(state, egui::vec2(2400.0, 760.0), egui::Theme::Light, |ui, state| {
+        crate::ribbon::ribbon(ui, state);
+        crate::dialogs::show(ui.ctx(), state);
+    });
+    for label in
+        [t!("action-edit-group"), t!("action-rename-group"), t!("action-place-group"), t!("action-add-to-group")]
+    {
+        assert!(harness.query_by_role_and_label(Role::Button, &label).is_some(), "{label}");
+    }
+    assert!(harness.query_by_role_and_label(Role::Button, &t!("action-finish-group")).is_none());
+    harness.get_by_role_and_label(Role::Button, &t!("action-rename-group")).click();
+    harness.run();
+    assert!(harness.state().dialogs.group_rename.is_some());
+    harness.get_by_label(&t!("action-cancel")).click();
+    harness.run();
+    assert!(harness.state().dialogs.group_rename.is_none());
+
+    harness.get_by_role_and_label(Role::Button, &t!("action-edit-group")).click();
+    harness.run();
+    assert_eq!(crate::group_ui::editing(harness.state()), Some(g));
+    assert_eq!(harness.state().ribbon_tab, RibbonTab::Modify);
+    let member = *harness.state().project().groups[&g].members.first().unwrap();
+    harness.state_mut().selection = [member].into_iter().collect();
+    harness.state_mut().follow_selection();
+    harness.run();
+    assert_eq!(harness.state().selection.len(), 1, "a member alone");
+    harness.get_by_role_and_label(Role::Button, &t!("action-remove-from-group")).click();
+    harness.run();
+    assert!(!harness.state().project().groups[&g].members.contains(&member));
+    harness.get_by_role_and_label(Role::Button, &t!("action-finish-group")).click();
+    harness.run();
+    assert_eq!(crate::group_ui::editing(harness.state()), None);
+    assert_eq!(harness.state().selection, harness.state().project().groups[&g].members);
+}
+
+/// The properties palette names a selected group; the name is changed there.
+#[test]
+fn the_properties_palette_renames_the_selected_group() {
+    let (mut state, g) = grouped_state();
+    crate::group_ui::select(&mut state, g);
+    let mut harness = themed_harness(state, egui::vec2(360.0, 900.0), egui::Theme::Light, |ui, state| {
+        crate::properties::show(ui, state);
+    });
+    harness.run();
+    let field = harness.query_all_by_role(Role::TextInput).find(|n| n.value().as_deref() == Some("Pair"));
+    field.expect("the group's name is shown").focus();
+    harness.run();
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.query_all_by_role(Role::TextInput).find(|n| n.is_focused()).unwrap().type_text("Bath");
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    assert_eq!(harness.state().project().groups[&g].name, "Bath");
 }
