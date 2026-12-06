@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Python scripts and plugins. `ccad python <file>` runs a Python script over the session, as `ccad lua` does, with the `ccad` module (`ccad.run` with a dict or keyword arguments, `ccad.try_run`, `ccad.commands`, `ccad.describe`, `ccad.json`, `ccad.args`), and a plugin whose `main` is a `.py` file registers commands and event handlers with `ccad.command` and `ccad.on` (also decorators), with settings, translations, buttons and `ccad.data` as Lua plugins have. The interpreter (RustPython) is built in and has no access to files, the network or other programs; Python code may import `math`, `cmath`, `itertools` and the plugin's own modules, and each run has a time limit. `ccad.file`, external programs, the network and catalogs stay Lua's only for now.
 
+### Changed
+
+- Wide solid lines in 2D views (cut lines and heavy pen weights, 1.5 points and up) have round ends on screen, as the PDF and SVG exports already do, so two lines meeting at a corner join without a notch.
+
 ## [0.16.0] - 2026-12-02
 
 ### Added
