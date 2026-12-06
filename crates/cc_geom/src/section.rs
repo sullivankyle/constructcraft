@@ -3,6 +3,7 @@
 //! shapes as rectangles and outlines (legends and IFC export).
 
 use crate::Solid;
+use cc_core::component::DetailLevels;
 use cc_core::profiles_project::TypeSection;
 use cc_core::{DetailLevel, Project, SectionOutline, SectionShape, TypeData};
 use glam::DVec2;
@@ -101,6 +102,32 @@ pub fn detailed_section(project: &Project, data: &TypeData, detail: DetailLevel)
             Some(s)
         }
     }
+}
+
+/// The sections a column or beam type is drawn with, each with the detail
+/// levels it serves, the fine one first: one entry when every level draws
+/// the same outline (a rectangle), more when medium drops the radii or
+/// coarse draws the bounding box. Empty when the type has no section.
+pub fn detail_variants(project: &Project, data: &TypeData) -> Vec<(TypeSection, DetailLevels)> {
+    let mut out: Vec<(TypeSection, DetailLevels)> = Vec::new();
+    for level in [DetailLevel::Fine, DetailLevel::Medium, DetailLevel::Coarse] {
+        let Some(section) = detailed_section(project, data, level) else { continue };
+        match out.iter_mut().find(|(s, _)| same_outline(&s.outline, &section.outline)) {
+            Some((_, levels)) => levels.set(level, true),
+            None => {
+                let mut levels = DetailLevels { coarse: false, medium: false, fine: false };
+                levels.set(level, true);
+                out.push((section, levels));
+            }
+        }
+    }
+    out
+}
+
+/// Whether two outlines are the same points, within a micrometer.
+fn same_outline(a: &SectionOutline, b: &SectionOutline) -> bool {
+    let ring = |p: &[DVec2], q: &[DVec2]| p.len() == q.len() && p.iter().zip(q).all(|(p, q)| p.distance(*q) < 1e-6);
+    ring(&a.outer, &b.outer) && a.holes.len() == b.holes.len() && a.holes.iter().zip(&b.holes).all(|(p, q)| ring(p, q))
 }
 
 /// Solid parts of a column (outline + holes) placed in plan.

@@ -644,12 +644,30 @@ impl ModelGeometry {
         for e in project.elements.values() {
             let Some(ty) = project.element_type(e.type_id) else { continue };
             let mut s = Solid::of_material(e.id, e.category(), project, ty.main_material());
+            // Bodies of the coarser detail levels, after the element's own.
+            let mut coarser_bodies = Vec::new();
             match (&e.kind, &ty.data) {
                 (ElementKind::Column(c), TypeData::Column { .. }) => {
-                    let Some(section) = project.type_section(&ty.data) else { continue };
+                    // One body per outline the detail levels draw (fine first: it holds the volume).
+                    let variants = crate::section::detail_variants(project, &ty.data);
+                    let Some(((section, levels), coarser)) = variants.split_first() else { continue };
                     let (base, top) = project.column_span(e, c);
-                    let (outer, holes) = crate::section::column_body(&section.outline, c.position, c.rotation_deg);
-                    crate::section::add_column_body(&mut s, &outer, &holes, base, top, section.curved);
+                    let body = |s: &mut Solid, section: &cc_core::profiles_project::TypeSection| {
+                        let (outer, holes) = crate::section::column_body(&section.outline, c.position, c.rotation_deg);
+                        crate::section::add_column_body(s, &outer, &holes, base, top, section.curved);
+                    };
+                    for (section, levels) in coarser {
+                        // Drawn at its levels only, never counted as the body.
+                        let mut v = s.clone();
+                        v.detail = *levels;
+                        v.secondary = true;
+                        body(&mut v, section);
+                        if !v.faces.is_empty() {
+                            coarser_bodies.push(v);
+                        }
+                    }
+                    s.detail = *levels;
+                    body(&mut s, section);
                     // Exact for sections with arcs (the solid meshes them with chords).
                     if section.curved
                         && let Some(area) = project.exact_section_area(&ty.data)
@@ -659,6 +677,24 @@ impl ModelGeometry {
                 }
                 (ElementKind::Beam(_), TypeData::Beam { .. }) => {
                     let Some(g) = self.beams.get(&e.id) else { continue };
+                    // Coarser levels: the same body, joins and ends with their outline.
+                    let variants = crate::section::detail_variants(project, &ty.data);
+                    if let Some(((_, levels), coarser)) = variants.split_first() {
+                        for (section, levels) in coarser {
+                            // Drawn at its levels only, never counted as the body.
+                            let mut v = s.clone();
+                            v.detail = *levels;
+                            v.secondary = true;
+                            let mut body = g.clone();
+                            body.section = crate::beam::beam_section(&section.outline).0;
+                            body.curved = section.curved;
+                            body.add_to(&mut v);
+                            if !v.faces.is_empty() {
+                                coarser_bodies.push(v);
+                            }
+                        }
+                        s.detail = *levels;
+                    }
                     g.add_to(&mut s);
                 }
                 (ElementKind::Stair(st), TypeData::Stair { build, .. }) => {
@@ -687,6 +723,7 @@ impl ModelGeometry {
             if !s.faces.is_empty() {
                 self.solids.push(s);
             }
+            self.solids.extend(coarser_bodies);
         }
     }
 
