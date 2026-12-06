@@ -110,6 +110,7 @@ pub fn chain(view: ViewId, points: &[DVec2], dir: DVec2, offset: f64, aligned: b
                 refs: Default::default(),
                 locked: None,
                 text: Default::default(),
+                text_offset: None,
             };
             let offset = offset_through(&dim, on_line)?;
             Some(Dimension { offset, ..dim })
@@ -139,6 +140,7 @@ pub fn ordinate(view: ViewId, points: &[DVec2], dir: DVec2, offset: f64) -> Opti
                 refs: Default::default(),
                 locked: None,
                 text: Default::default(),
+                text_offset: None,
             })
         })
         .collect()
@@ -158,6 +160,7 @@ mod tests {
             refs: Default::default(),
             locked: None,
             text: Default::default(),
+            text_offset: None,
         }
     }
 

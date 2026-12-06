@@ -549,6 +549,11 @@ pub enum Drag {
         ids: Vec<ElementId>,
         copy: bool,
     },
+    /// The text of a dimension, picked up at the drawing point `start`.
+    DimensionText {
+        id: ElementId,
+        start: DVec2,
+    },
     /// The tag of an element, as drawn when the drag started.
     Tag {
         tag: cc_views::TagHandle,
@@ -3344,6 +3349,7 @@ fn dimension_tool(
         refs: Default::default(),
         locked: None,
         text: Default::default(),
+        text_offset: None,
     };
     match mode {
         DimensionMode::Aligned | DimensionMode::Linear | DimensionMode::Ordinate => {
@@ -5129,6 +5135,7 @@ fn select(
             // Handled above while the pointer is over the view.
             Some(
                 Drag::Grip { .. }
+                | Drag::DimensionText { .. }
                 | Drag::DetailGrip { .. }
                 | Drag::Bend { .. }
                 | Drag::Knot { .. }

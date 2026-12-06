@@ -31,6 +31,7 @@ mod detail_components;
 mod detail_lines;
 mod dimension_lock;
 mod dimension_text;
+mod dimension_text_drag;
 mod dimension_types;
 mod drafting;
 mod dxf_hidden_lines;

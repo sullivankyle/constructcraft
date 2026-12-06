@@ -95,6 +95,7 @@ impl Command for DimensionCreate {
             refs: Default::default(),
             locked: None,
             text: Default::default(),
+            text_offset: None,
         };
         if dim.value().is_nan() || dim.value() <= 1e-6 {
             return Err(EngineError::invalid(t!("msg-dimension-zero")));

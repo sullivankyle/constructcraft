@@ -162,6 +162,17 @@ fn dimension_text_rows(ui: &mut Ui, state: &mut AppState, id: ElementId, d: &cc_
     }
 }
 
+/// A dimension whose text was dragged off its spot can put it back.
+fn dimension_text_position_row(ui: &mut Ui, state: &mut AppState, id: ElementId, d: &cc_core::Dimension) {
+    if d.text_offset.is_none() {
+        return;
+    }
+    let r = row(ui, &t!("prop-dim-text-position"), |ui| ui.button(t!("action-reset-dim-text")));
+    if r.clicked() {
+        crate::dim_edit::set_text_offset(state, id, glam::DVec2::ZERO);
+    }
+}
+
 fn text_row(ui: &mut Ui, label: &str, value: String) -> (Response, String) {
     let mut text = value;
     let r = row(ui, label, |ui| {
@@ -1197,6 +1208,7 @@ fn element_props(ui: &mut Ui, state: &mut AppState, id: ElementId) {
                 });
                 dimension_lock_row(ui, state, id, d);
                 dimension_text_rows(ui, state, id, d);
+                dimension_text_position_row(ui, state, id, d);
             });
         }
         ElementKind::Floor(f) => {

@@ -301,6 +301,7 @@ pub fn component_view(
             refs: Default::default(),
             locked: None,
             text: Default::default(),
+            text_offset: None,
         };
         let Some(layout) = crate::dimension_layout(&dim, scale, &style) else { continue };
         crate::draw_marks(&mut out.drawing, &layout, &style, scale, None);
@@ -354,6 +355,7 @@ pub fn component_view(
                 refs: Default::default(),
                 locked: None,
                 text: Default::default(),
+                text_offset: None,
             };
             let Some(layout) = crate::dimension_layout(&dim, scale, &style) else { continue };
             crate::draw_marks(&mut out.drawing, &layout, &style, scale, None);

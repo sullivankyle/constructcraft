@@ -589,6 +589,14 @@ pub fn dimension_layout(dim: &Dimension, scale: u32, style: &DimensionStyle) -> 
             (format!("{prefix} {}", format::meters(dim.value())), mid + up * text_offset, angle)
         }
     };
+    // Text dragged off its spot moves with it; far off, a leader ties it back.
+    let mut text_pos = text_pos;
+    if let Some(moved) = dim.text_offset.filter(|o| o.is_finite()) {
+        if moved.length() > TEXT_LEADER_MM * mm {
+            lines.push((text_pos, text_pos + moved, line));
+        }
+        text_pos += moved;
+    }
     let (above, below) = (dim.text.above.clone(), dim.text.below.clone());
     Some(DimensionLayout {
         lines,
@@ -600,6 +608,10 @@ pub fn dimension_layout(dim: &Dimension, scale: u32, style: &DimensionStyle) -> 
         text_angle,
     })
 }
+
+/// How far (paper millimeters) a dimension's text is dragged before a
+/// leader ties it back to its spot.
+pub const TEXT_LEADER_MM: f64 = 5.0;
 
 /// Text angle that keeps text along `u` upright, and the side "above" it.
 fn upright(u: DVec2) -> (f64, DVec2) {
@@ -627,6 +639,7 @@ mod tests {
             refs: Default::default(),
             locked: None,
             text: Default::default(),
+            text_offset: None,
         }
     }
 
@@ -647,6 +660,23 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn dragged_text_moves_and_far_off_gets_a_leader() {
+        let d = dim((0.0, 0.0), (4.0, 0.0), 1.0, DimensionKind::Linear { dir: DVec2::X });
+        let style = DimensionStyle::default();
+        let home = dimension_layout(&d, 100, &style).unwrap();
+        // At 1:100 the leader starts past 0.5 m: 0.3 m moves the text alone.
+        let near = Dimension { text_offset: Some(DVec2::new(0.3, 0.0)), ..d.clone() };
+        let layout = dimension_layout(&near, 100, &style).unwrap();
+        assert!(layout.text_pos.distance(home.text_pos + DVec2::new(0.3, 0.0)) < 1e-9);
+        assert_eq!(layout.lines.len(), home.lines.len());
+        let far = Dimension { text_offset: Some(DVec2::new(1.0, 2.0)), ..d };
+        let layout = dimension_layout(&far, 100, &style).unwrap();
+        assert_eq!(layout.lines.len(), home.lines.len() + 1);
+        let (a, b, _) = layout.lines[layout.lines.len() - 1];
+        assert!(a.distance(home.text_pos) < 1e-9 && b.distance(layout.text_pos) < 1e-9);
     }
 
     #[test]

@@ -1033,6 +1033,10 @@ pub struct Dimension {
     /// Text of this dimension's own around its value.
     #[serde(default, skip_serializing_if = "DimensionText::is_empty")]
     pub text: DimensionText,
+    /// How far the text was dragged from the spot its layout gives it, in
+    /// drawing units (meters at full size); `None` keeps it there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_offset: Option<DVec2>,
 }
 
 /// Longest text of a dimension's own (each of prefix, suffix, above, below), characters.
@@ -1104,6 +1108,9 @@ impl DimensionText {
     }
 }
 
+/// The farthest a dimension's text may be dragged from its spot, in meters.
+pub const MAX_DIMENSION_TEXT_OFFSET: f64 = 1000.0;
+
 /// How a dimension measures.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub enum DimensionKind {
@@ -1133,6 +1140,12 @@ pub enum DimensionKind {
 }
 
 impl Dimension {
+    /// Whether `text_offset` is unset or a finite move of at most
+    /// [`MAX_DIMENSION_TEXT_OFFSET`].
+    pub fn text_offset_ok(&self) -> bool {
+        self.text_offset.is_none_or(|o| o.is_finite() && o.length() <= MAX_DIMENSION_TEXT_OFFSET)
+    }
+
     pub fn length(&self) -> f64 {
         self.a.distance(self.b)
     }

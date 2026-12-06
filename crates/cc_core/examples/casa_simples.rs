@@ -192,6 +192,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 refs,
                 locked: None,
                 text: Default::default(),
+                text_offset: None,
             };
             add(e, dim_t, "", ElementKind::Dimension(Box::new(dim)));
         }

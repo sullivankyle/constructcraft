@@ -1,6 +1,7 @@
 //! Editing measured values in place. Clicking the text of a selected
 //! dimension (or double-clicking a dimension) opens a small field over the
 //! view; Enter applies the value, Esc or a click elsewhere cancels.
+//! Dragging that text moves it (`text_offset`, through `elements_set`).
 //!
 //! Dimensions store points, not references, so a new value moves what the
 //! dimension touches: the elements whose linework passes through its moving
@@ -75,6 +76,9 @@ pub fn canvas(
     if state.tool != crate::tools::Tool::Select {
         return false;
     }
+    if text_drag(resp, painter, state, view, xf, px_per_mm) {
+        return true;
+    }
     if selection_temps(ui, resp, painter, state, view, xf, drawing) {
         return true;
     }
@@ -99,6 +103,22 @@ pub fn canvas(
         return false;
     }
     ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+    outline(painter, (center, size, angle));
+    if resp.drag_started() {
+        // Picked up where the press began, so a quick drag keeps its whole move.
+        let at = resp.interact_pointer_pos().unwrap_or(pos);
+        state.interaction.drag = Some(crate::tools::Drag::DimensionText { id, start: xf.to_world(at) });
+        return true;
+    }
+    if resp.clicked() {
+        open(state, view, Target::Dimension(id), center);
+        return true;
+    }
+    false
+}
+
+/// The highlight around a dimension's text, at screen center, size and rotation.
+fn outline(painter: &Painter, (center, size, angle): (Pos2, egui::Vec2, f32)) {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, y)| {
         center + egui::emath::Rot2::from_angle(angle) * egui::vec2(x * (size.x / 2.0 + 3.0), y * (size.y / 2.0 + 2.0))
     });
@@ -108,11 +128,32 @@ pub fn canvas(
         accent.gamma_multiply(0.12),
         egui::Stroke::new(1.0, accent),
     ));
-    if resp.clicked() {
-        open(state, view, Target::Dimension(id), center);
-        return true;
+}
+
+/// A dimension text being dragged: its outline follows the pointer, and
+/// letting go moves the text there. Returns true while a drag is under way.
+fn text_drag(resp: &Response, painter: &Painter, state: &mut AppState, view: ViewId, xf: &Xf, px_per_mm: f64) -> bool {
+    let Some(crate::tools::Drag::DimensionText { id, start }) = state.interaction.drag.clone() else { return false };
+    let at = resp.hover_pos().or(resp.interact_pointer_pos()).map(|p| xf.to_world(p));
+    let delta = at.map_or(DVec2::ZERO, |p| p - start);
+    if let Some((center, size, angle)) = text_box(state, id, view, xf, px_per_mm, painter) {
+        let shift = xf.to_screen(start + delta) - xf.to_screen(start);
+        outline(painter, (center + shift, size, angle));
     }
-    false
+    if resp.drag_stopped() || !resp.dragged() {
+        state.interaction.drag = None;
+        if delta.length() > 1e-9 {
+            set_text_offset(state, id, dimension(state, id).and_then(|d| d.text_offset).unwrap_or_default() + delta);
+        }
+    }
+    true
+}
+
+/// Move a dimension's text `offset` from its own spot (back there when
+/// `offset` is zero); errors go to the status bar.
+pub fn set_text_offset(state: &mut AppState, id: ElementId, offset: DVec2) {
+    let value = if offset.length() > 1e-9 { serde_json::json!(offset.to_array()) } else { serde_json::Value::Null };
+    crate::engine_edit::elements(state, &[id], None, None, Some(serde_json::json!({ "text_offset": value })));
 }
 
 /// Lock or unlock a dimension with `dimension_lock`; errors go to the status bar.
@@ -307,6 +348,7 @@ mod tests {
             refs: Default::default(),
             locked: None,
             text: Default::default(),
+            text_offset: None,
         };
         let id = state.create_element("dim".into(), level, ty, ElementKind::Dimension(Box::new(dim)));
         state.sync();
@@ -356,6 +398,7 @@ mod tests {
             refs: Default::default(),
             locked: None,
             text: Default::default(),
+            text_offset: None,
         };
         let id = state.create_element("dim".into(), level, ty, ElementKind::Dimension(Box::new(dim)));
         state.sync();
@@ -410,6 +453,7 @@ mod tests {
             refs: Default::default(),
             locked: None,
             text: Default::default(),
+            text_offset: None,
         };
         let refs = cc_engine::dimensions::associate(state.project(), &drawing, &dim).refs;
         assert!(refs[0].is_none() && refs[1].is_some_and(|r| r.element() == Some(cid)));
@@ -462,6 +506,7 @@ mod tests {
             refs: Default::default(),
             locked: None,
             text: Default::default(),
+            text_offset: None,
         };
         let dim = cc_engine::dimensions::associate(state.project(), &drawing, &dim);
         assert!(dim.refs.iter().all(Option::is_some), "{:?}", dim.refs);
@@ -497,6 +542,7 @@ mod tests {
             refs: Default::default(),
             locked: None,
             text: Default::default(),
+            text_offset: None,
         };
         let dim = cc_engine::dimensions::associate(state.project(), &drawing, &dim);
         let targets: Vec<_> = dim.refs.iter().map(|r| r.map(|r| r.target)).collect();

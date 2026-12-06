@@ -452,6 +452,7 @@ mod tests {
             refs: [Some(r), None],
             locked: None,
             text: Default::default(),
+            text_offset: None,
         };
         let id = doc.edit("dim", |e| {
             let el = crate::Element {
@@ -559,6 +560,7 @@ mod tests {
             refs,
             locked: None,
             text: Default::default(),
+            text_offset: None,
         };
         let id = doc.edit("dim", |e| {
             e.add_element(crate::Element {
@@ -620,6 +622,7 @@ mod tests {
             refs,
             locked: None,
             text: Default::default(),
+            text_offset: None,
         };
         let id = doc.edit("dim", |e| {
             e.add_element(crate::Element {
@@ -682,6 +685,7 @@ mod tests {
                 refs: [Some(r), None],
                 locked: None,
                 text: Default::default(),
+                text_offset: None,
             };
             let id = doc.edit("dim", |e| {
                 let id = crate::ElementId(e.alloc_id());

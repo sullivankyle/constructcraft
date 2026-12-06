@@ -132,6 +132,12 @@ fn patched(
             if let Some(message) = d.text.check() {
                 return Err(EngineError::invalid(message));
             }
+            if !d.text_offset_ok() {
+                return Err(EngineError::invalid(format!(
+                    "text_offset must be a finite move of at most {} m",
+                    cc_core::MAX_DIMENSION_TEXT_OFFSET
+                )));
+            }
         }
         cc_core::ElementKind::Wall(w) => {
             super::create::check_bulge(w.bulge)?;
