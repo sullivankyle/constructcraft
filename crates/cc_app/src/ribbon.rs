@@ -99,6 +99,7 @@ fn tool_icon(tool: &Tool) -> Icon {
         Tool::PlaceGroup { .. } => Icon::Group,
         Tool::Dimension { mode, .. } => dimension_icon(*mode),
         Tool::MatchType => Icon::MatchType,
+        Tool::Tag => Icon::Tag,
         Tool::Demolish => Icon::Demolish,
         Tool::CurtainGrid => Icon::CurtainGrid,
         Tool::Paint { .. } => Icon::Paint,
@@ -1437,7 +1438,9 @@ fn annotate_tab(ui: &mut Ui, state: &mut AppState) {
         command_buttons(ui, state, &[UiCommand::LevelMarkPlan, UiCommand::LevelMarkSection]);
     });
     let tag_types = launcher(state, UiCommand::TagTypes);
-    group_with(ui, t!("group-tags"), false, tag_types, |ui| command_button(ui, state, UiCommand::StructureTags));
+    group_with(ui, t!("group-tags"), false, tag_types, |ui| {
+        command_buttons(ui, state, &[UiCommand::Tag, UiCommand::StructureTags])
+    });
 }
 
 /// The text note selected alone, if any.
@@ -2268,6 +2271,9 @@ pub fn options_bar(ui: &mut Ui, state: &mut AppState) {
             }
             Tool::MatchType => {
                 ui.label(theme::muted(t!("hint-match-type")));
+            }
+            Tool::Tag => {
+                ui.label(theme::muted(t!("hint-tag")));
             }
             Tool::Demolish => {
                 ui.label(theme::muted(t!("hint-demolish")));

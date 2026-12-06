@@ -101,6 +101,7 @@ mod sun_ui;
 mod systems_dialog;
 mod tab_list;
 mod table;
+mod tag_tool;
 mod tag_type_ui;
 mod text_tool;
 mod theme;

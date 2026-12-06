@@ -197,7 +197,8 @@ fn tagged_or_grid(p: &Project, raw: u64) -> Result<(ElementId, Option<TagTarget>
 /// step: move them (`offset` from the default spot or `delta` from where
 /// they are, meters in plan), turn them (`rotation`, degrees
 /// counter-clockwise, instead of the style's orientation), tag them with
-/// another tag type of their target (`type`), hide them (`hidden`) or set
+/// another tag type of their target (`type`), hide them (`hidden`), tag them
+/// one by one where the plan does not tag their category (`shown`) or set
 /// when they get a leader to their element (`leader`: `auto`, when moved;
 /// `always`; `never`). `null` clears a field (`offset` back home); `reset`
 /// clears everything first. Each plan keeps its own adjustments.
@@ -234,6 +235,11 @@ pub struct TagSet {
     /// Hide the tags, or show them again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden: Option<bool>,
+    /// Tag the elements in this plan even where it does not tag their
+    /// category by itself (beams, columns and footings in a plan without
+    /// structure tags); `false` leaves them to the plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown: Option<bool>,
     /// `auto`, `always` or `never` (`null`: as the style says).
     #[serde(default, deserialize_with = "refs::nullable", skip_serializing_if = "Option::is_none")]
     pub leader: Option<Option<String>>,
@@ -333,6 +339,13 @@ impl Command for TagSet {
             if let Some(h) = self.hidden {
                 t.hidden = h;
             }
+            match (self.shown, target) {
+                (Some(_), None) => {
+                    return Err(EngineError::invalid(format!("grid {}: bubbles are not tagged one by one", id.0)));
+                }
+                (Some(s), Some(_)) => t.shown = s,
+                (None, _) => {}
+            }
             if let Some(l) = leader {
                 t.leader = l;
             }
@@ -362,6 +375,7 @@ fn placement_json(p: &Project, id: ElementId, t: &TagPlacement) -> Value {
         "rotation": t.rotation_deg,
         "type": t.tag_type.map(|ty| json!({"id": ty.0, "name": p.type_name(ty)})),
         "hidden": t.hidden,
+        "shown": t.shown,
         "leader": t.leader.map(leader_name),
     })
 }

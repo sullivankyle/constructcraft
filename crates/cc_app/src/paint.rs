@@ -771,8 +771,9 @@ mod tests {
             let mut budget = Budget::with_left(1000);
             let mut out = Vec::new();
             prim_shapes(&ctx, &d, &d.prims[0], &xf, &opts, clip, &mut Gate::Budget(&mut budget), &mut out);
+            // Wide lines are followed by their round ends.
             match out.as_slice() {
-                [Shape::LineSegment { stroke, .. }] => stroke.width,
+                [Shape::LineSegment { stroke, .. }, ..] => stroke.width,
                 other => panic!("{other:?}"),
             }
         };
@@ -852,7 +853,7 @@ mod tests {
         let none = BTreeSet::new();
         let clip = egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 800.0));
         let xf = Xf { screen: Pos2::new(0.0, 800.0), origin: DVec2::ZERO, scale: 100.0 };
-        let opts = PaintOptions { highlight: &none, px_per_mm: 4.0, mono: None, only: None };
+        let opts = PaintOptions { highlight: &none, px_per_mm: 4.0, line_weights: false, mono: None, only: None };
         let shapes = |style: LineStyle| {
             let mut d = Drawing2D::default();
             d.line(DVec2::new(1.0, 1.0), DVec2::new(3.0, 1.0), style, None);

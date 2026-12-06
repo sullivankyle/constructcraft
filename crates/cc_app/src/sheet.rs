@@ -228,7 +228,16 @@ fn edit_in_place(
     let anchor = state.session.printed_drawing(view.id).and_then(|d| d.bounds());
     let xf = viewport_xf(sheet_xf, placed.center, anchor, view.scale);
     let px_per_mm = sheet_xf.scale;
-    let xf = state.paint_cache.paint(&inside, view.id, &drawing, &drawing, xf, &state.selection, px_per_mm);
+    let xf = state.paint_cache.paint(
+        &inside,
+        view.id,
+        &drawing,
+        &drawing,
+        xf,
+        &state.selection,
+        px_per_mm,
+        state.prefs.line_weights,
+    );
     canvas.rect_stroke(frame, 0.0, Stroke::new(2.0, HIGHLIGHT), egui::StrokeKind::Outside);
 
     // The chip naming the view, with the way back.

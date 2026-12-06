@@ -360,6 +360,11 @@ pub struct TagPlacement {
     /// The tag is not drawn.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
+    /// The element is tagged in this plan even where the plan does not tag
+    /// its category by itself (a beam, column or footing in a plan without
+    /// structure tags): placed with the Tag tool.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub shown: bool,
     /// When the tag gets a leader (`None`: as its style says).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leader: Option<LeaderMode>,
@@ -434,9 +439,13 @@ pub fn repair_view_tags(
                 n += 1;
             }
         }
-        // Only a grid has a start bubble.
+        // Only a grid has a start bubble; a grid's bubbles are not tagged one by one.
         if p.start_offset != DVec2::ZERO && !matches!(e.kind, ElementKind::Grid(_)) {
             p.start_offset = DVec2::ZERO;
+            n += 1;
+        }
+        if p.shown && matches!(e.kind, ElementKind::Grid(_)) {
+            p.shown = false;
             n += 1;
         }
         if p.rotation_deg.is_some_and(|r| !(r.is_finite() && r.abs() <= 360.0)) {

@@ -10298,3 +10298,51 @@ fn a_double_click_on_a_placed_plan_edits_it_on_the_sheet() {
     assert_eq!(harness.state().active_viewport, None);
     assert!(harness.state().selection.is_empty());
 }
+
+#[test]
+fn the_tag_tool_tags_a_beam_with_a_click() {
+    use glam::DVec2;
+    let mut state = sample_state();
+    let level = state.project().levels[0].id;
+    let plan = state
+        .project()
+        .views
+        .values()
+        .find(|v| {
+            matches!(v.kind, cc_core::ViewKind::FloorPlan { structure_tags: false, structural: false, mep: None, .. })
+                && v.level() == Some(level)
+        })
+        .unwrap()
+        .id;
+    let args = serde_json::json!({"start": [20.0, 20.0], "end": [26.0, 20.0], "level": level.0});
+    let beam = cc_core::ElementId(state.session.execute("beam_create", args).unwrap()["id"].as_u64().unwrap());
+    state.active_view = Some(plan);
+    crate::commands::run(&mut state, &egui::Context::default(), crate::commands::UiCommand::Tag);
+    assert_eq!(state.tool, crate::tools::Tool::Tag);
+    let origin = DVec2::new(23.0, 20.0);
+    let xf_of = move |rect: egui::Rect| crate::paint::Xf { screen: rect.center(), origin, scale: 20.0 };
+    let mut harness = themed_harness(state, egui::vec2(600.0, 400.0), egui::Theme::Light, move |ui, state| {
+        let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
+        let xf = xf_of(resp.rect);
+        let Some(view) = state.active_view.and_then(|v| state.project().view(v).cloned()) else { return };
+        let Some(drawing) = state.drawing(view.id) else { return };
+        crate::tools::handle(ui, &resp, &painter, state, &view, &xf, &drawing);
+    });
+    harness.run();
+    let tags = |h: &mut Harness<'static, AppState>| h.state_mut().drawing(plan).unwrap().tags.clone();
+    assert!(!tags(&mut harness).iter().any(|t| t.element == beam), "a plan without structure tags leaves it");
+    let at = xf_of(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 400.0))).to_screen(origin);
+    for pressed in [true, false] {
+        harness.input_mut().events.push(egui::Event::PointerMoved(at));
+        let button = egui::PointerButton::Primary;
+        harness.input_mut().events.push(egui::Event::PointerButton {
+            pos: at,
+            button,
+            pressed,
+            modifiers: Default::default(),
+        });
+        harness.run();
+    }
+    assert!(harness.state().project().view(plan).unwrap().tags.get(&beam).is_some_and(|t| t.shown));
+    assert!(tags(&mut harness).iter().any(|t| t.element == beam));
+}
