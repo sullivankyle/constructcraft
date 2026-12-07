@@ -1,5 +1,6 @@
-//! The live link without the app: requests run in a session with no file access, each edit is
-//! one undo step, the connection checks the token and bounds its lines, and the client reports
+//! The live link without the app: requests work with files only in the allowed folders (the
+//! open project's folder and the extra ones), never the project's own file, and cannot replace
+//! the open project; each edit is one undo step, the connection checks the token and bounds its lines, and the client reports
 //! a lost or broken connection as an `io` error.
 
 // Test helpers outside #[test] functions may fail loudly.
@@ -18,7 +19,7 @@ fn walls(s: &mut Session) -> usize {
 fn serve(s: &mut Session, token: &str, requests: &[Value]) -> Vec<Value> {
     let input: String = requests.iter().map(|r| format!("{r}\n")).collect();
     let mut out = Vec::new();
-    serve_connection(input.as_bytes(), &mut out, token, |command, args| Some(run_request(s, &command, args)));
+    serve_connection(input.as_bytes(), &mut out, token, |command, args| Some(run_request(s, &command, args, &[])));
     String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
 }
 
@@ -57,13 +58,13 @@ fn the_switch_turns_it_off() {
 fn an_edit_is_one_undo_step() {
     let mut s = Session::default();
     let before = walls(&mut s);
-    let made = run_request(&mut s, "wall_create", json!({ "start": [0, 0], "end": [5, 0] }));
+    let made = run_request(&mut s, "wall_create", json!({ "start": [0, 0], "end": [5, 0] }), &[]);
     assert!(made["result"]["id"].is_u64(), "{made}");
     assert_eq!(walls(&mut s), before + 1);
-    let undone = run_request(&mut s, "undo", json!({}));
+    let undone = run_request(&mut s, "undo", json!({}), &[]);
     assert!(undone.get("error").is_none(), "{undone}");
     assert_eq!(walls(&mut s), before);
-    let redone = run_request(&mut s, "redo", json!({}));
+    let redone = run_request(&mut s, "redo", json!({}), &[]);
     assert!(redone.get("error").is_none(), "{redone}");
     assert_eq!(walls(&mut s), before + 1);
 }
@@ -77,14 +78,15 @@ fn files_are_refused() {
         ("project_open", json!({ "path": file })),
         ("project_new", json!({})),
     ] {
-        let reply = run_request(&mut s, command, args);
+        let reply = run_request(&mut s, command, args, &[]);
         assert_eq!(reply["error"]["code"], "rejected", "{command}: {reply}");
     }
     assert!(!file.exists(), "nothing was saved");
-    // An edit that reads the file it is given is refused too, and leaves nothing behind.
+    // With no folder allowed (the project has no file), an edit that reads the file it is given
+    // is refused too, and leaves nothing behind.
     let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
     let depth = s.doc.undo_depth();
-    let reply = run_request(&mut s, "image_import", json!({ "path": manifest, "view": "Level 1" }));
+    let reply = run_request(&mut s, "image_import", json!({ "path": manifest, "view": "Level 1" }), &[]);
     assert_eq!(reply["error"]["code"], "rejected", "{reply}");
     assert_eq!(s.doc.undo_depth(), depth);
     // The session's own file access is back afterwards.
@@ -94,9 +96,9 @@ fn files_are_refused() {
 #[test]
 fn errors_are_replies() {
     let mut s = Session::default();
-    let unknown = run_request(&mut s, "no_such_command", json!({}));
+    let unknown = run_request(&mut s, "no_such_command", json!({}), &[]);
     assert_eq!(unknown["error"]["code"], "unknown_command", "{unknown}");
-    let invalid = run_request(&mut s, "wall_create", json!({ "start": "here" }));
+    let invalid = run_request(&mut s, "wall_create", json!({ "start": "here" }), &[]);
     assert_eq!(invalid["error"]["code"], "invalid_arguments", "{invalid}");
 }
 
@@ -199,4 +201,96 @@ fn a_bad_reply_or_no_app_is_an_io_error() {
     server.join().unwrap();
     // Nothing listens on the port any more.
     assert!(Client::connect_to(&end).is_err());
+}
+
+/// A fresh folder in the temporary folder, empty.
+fn scratch(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("cc-live-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn plan(s: &mut Session) -> u64 {
+    s.execute("views_list", json!({ "category": "floor_plan" })).unwrap()[0]["id"].as_u64().unwrap()
+}
+
+#[test]
+fn exports_and_imports_work_inside_the_allowed_folders() {
+    let allowed = scratch("allowed");
+    let outside = scratch("outside");
+    let extra = [allowed.clone()];
+    let mut s = Session::default();
+    let view = plan(&mut s);
+    run_request(&mut s, "wall_create", json!({ "start": [0, 0], "end": [5, 0] }), &extra);
+
+    // Exports into an allowed folder (or one inside it) are written.
+    std::fs::create_dir_all(allowed.join("sheets")).unwrap();
+    for path in [allowed.join("plan.png"), allowed.join("sheets").join("plan.pdf"), allowed.join("plan.dxf")] {
+        let reply = run_request(&mut s, "view_export", json!({ "view": view, "path": path, "dpi": 72 }), &extra);
+        assert!(reply.get("error").is_none(), "{}: {reply}", path.display());
+        assert!(path.is_file(), "{}", path.display());
+    }
+    // Outside, or climbing out with `..`, they are refused with the allowed folders named.
+    for path in [outside.join("plan.png"), allowed.join("..").join(outside.file_name().unwrap()).join("x.png")] {
+        let reply = run_request(&mut s, "view_export", json!({ "view": view, "path": path }), &extra);
+        assert_eq!(reply["error"]["code"], "rejected", "{reply}");
+        let message = reply["error"]["message"].as_str().unwrap();
+        assert!(message.contains(allowed.file_name().unwrap().to_str().unwrap()), "{message}");
+        assert!(message.contains("CONSTRUCTCRAFT_LIVE_DIRS"), "{message}");
+    }
+    assert!(!outside.join("plan.png").exists());
+
+    // An edit reads a picture from an allowed folder, but not from outside.
+    std::fs::copy(allowed.join("plan.png"), outside.join("plan.png")).unwrap();
+    let depth = s.doc.undo_depth();
+    let image = run_request(&mut s, "image_import", json!({ "path": allowed.join("plan.png"), "view": view }), &extra);
+    assert!(image["result"]["id"].is_u64(), "{image}");
+    assert_eq!(s.doc.undo_depth(), depth + 1, "one undo step");
+    let refused =
+        run_request(&mut s, "image_import", json!({ "path": outside.join("plan.png"), "view": view }), &extra);
+    assert_eq!(refused["error"]["code"], "rejected", "{refused}");
+    assert_eq!(s.doc.undo_depth(), depth + 1);
+
+    // Replacing the open project stays refused, even from an allowed folder.
+    let saved = allowed.join("other.ccad");
+    s.execute("project_save", json!({ "path": saved })).unwrap();
+    for (command, args) in [("project_open", json!({ "path": saved })), ("project_new", json!({}))] {
+        let reply = run_request(&mut s, command, args, &extra);
+        assert_eq!(reply["error"]["code"], "rejected", "{command}: {reply}");
+    }
+    assert!(s.file_access().is_all(), "the session's own access is back");
+    let _ = std::fs::remove_dir_all(&allowed);
+    let _ = std::fs::remove_dir_all(&outside);
+}
+
+#[test]
+fn the_project_folder_is_allowed_but_not_the_project_file() {
+    let dir = scratch("project");
+    let file = dir.join("model.ccad");
+    let mut s = Session::default();
+    let view = plan(&mut s);
+    s.execute("project_save", json!({ "path": file })).unwrap();
+    let before = std::fs::read(&file).unwrap();
+
+    let reply = run_request(&mut s, "view_export", json!({ "view": view, "path": dir.join("plan.svg") }), &[]);
+    assert!(reply.get("error").is_none(), "{reply}");
+    assert!(dir.join("plan.svg").is_file());
+
+    // An export may not overwrite the open project, whatever its format.
+    let reply = run_request(&mut s, "view_export", json!({ "view": view, "path": file, "format": "svg" }), &[]);
+    assert_eq!(reply["error"]["code"], "rejected", "{reply}");
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    // Nor may a save, with or without a path (the app saves through its own File action).
+    for args in [json!({}), json!({ "path": dir.join("copy.ccad") })] {
+        let reply = run_request(&mut s, "project_save", args, &[]);
+        assert_eq!(reply["error"]["code"], "rejected", "{reply}");
+    }
+    assert!(!dir.join("copy.ccad").exists());
+
+    // Folders that do not exist are left out; repeats count once.
+    let missing = dir.join("missing");
+    let folders = cc_engine::live::allowed_folders(&s, &[missing, dir.clone(), dir.join(".")]);
+    assert_eq!(folders, vec![std::fs::canonicalize(&dir).unwrap()]);
+    let _ = std::fs::remove_dir_all(&dir);
 }

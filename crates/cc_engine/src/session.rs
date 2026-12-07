@@ -720,6 +720,11 @@ impl Session {
 
     fn file_refused(&self, param: &str, path: &std::path::Path, verb: &str) -> EngineError {
         match &self.files {
+            crate::FileAccess::Granted(g) if g.note().is_some() => EngineError::rejected(format!(
+                "`{param}` ({}): may not {verb} that file: {}",
+                path.display(),
+                g.note().unwrap_or_default()
+            )),
             crate::FileAccess::Granted(_) => EngineError::rejected(format!(
                 "`{param}` ({}): this plugin command may not {verb} that file (without the \"files\" permission a \
                  plugin works only with the files given in its save_path and open_path parameters)",
@@ -790,6 +795,10 @@ impl Session {
             // A command that checks each path it touches may work with the
             // granted ones.
             crate::FileAccess::Granted(_) if crate::registry::checks_paths(name) => None,
+            crate::FileAccess::Granted(g) if g.note().is_some() => Some(EngineError::rejected(format!(
+                "{name} replaces the open project or works with files it does not check here: {}",
+                g.note().unwrap_or_default()
+            ))),
             crate::FileAccess::Granted(_) => Some(EngineError::rejected(format!(
                 "{name} works with files: a plugin without the \"files\" permission runs only the file commands that \
                  write or read the paths given in its save_path and open_path parameters"
