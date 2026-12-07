@@ -200,6 +200,7 @@ registry![
         io::GltfExport,
         io::SheetExport,
         io::ViewExport,
+        io::ViewImage,
         render::ViewRender,
         io::ScheduleExportCsv,
         io::ComponentLoad,

@@ -70,6 +70,17 @@ fn an_edit_is_one_undo_step() {
 }
 
 #[test]
+fn view_image_is_allowed() {
+    // It returns the picture instead of writing a file, so the link lets it through.
+    let mut s = Session::default();
+    let views = s.execute("views_list", json!({ "category": "floor_plan" })).unwrap();
+    let plan = views[0]["id"].clone();
+    let reply = run_request(&mut s, "view_image", json!({ "view": plan, "max_px": 200 }), &[]);
+    assert!(reply.get("error").is_none(), "{reply}");
+    assert_eq!(reply["result"]["$image"]["mime"], "image/png");
+}
+
+#[test]
 fn files_are_refused() {
     let mut s = Session::default();
     let file = std::env::temp_dir().join(format!("cc-live-{}.ccad", std::process::id()));

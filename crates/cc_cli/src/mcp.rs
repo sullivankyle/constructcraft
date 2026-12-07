@@ -18,7 +18,8 @@ Every edit is one undo step (undo, redo).";
 
 const LIVE_INSTRUCTIONS: &str = "LIVE MODE: every tool runs in the project open in the ConstructCraft \
 window, which updates at once; each call is one undo step there (Ctrl+Z). Do not call project_new or \
-project_open: commands that work with files are refused; the user saves from the app.";
+project_open: commands that work with files are refused; the user saves from the app. To see a view or \
+sheet, call view_image: it returns a picture of it.";
 
 /// Longest message line read, in bytes; a longer one is skipped and answered
 /// with a parse error.
@@ -211,26 +212,14 @@ fn tools(session: &Session) -> Vec<Value> {
         .collect()
 }
 
-/// A tool result: the command's JSON as text and as structured content;
-/// failures are tool errors the model can read and correct.
+/// Run a tool call in this process's session.
 fn call(session: &mut Session, name: &str, args: Value) -> Value {
     let result = session.execute(name, args);
     // What plugins printed: standard error (standard output carries the protocol).
     for line in session.take_extension_messages() {
         eprintln!("{line}");
     }
-    match result {
-        Ok(out) => {
-            let text = serde_json::to_string_pretty(&out).unwrap_or_default();
-            // Structured content must be an object.
-            let structured = if out.is_object() { out } else { json!({ "result": out }) };
-            json!({ "content": [{ "type": "text", "text": text }], "structuredContent": structured, "isError": false })
-        }
-        Err(e) => {
-            let text = serde_json::to_string_pretty(&json!({ "error": e })).unwrap_or_default();
-            json!({ "content": [{ "type": "text", "text": text }], "isError": true })
-        }
-    }
+    tool_result(result.map_err(|e| json!(e)))
 }
 
 /// A tool call run in the app's open project.
@@ -251,12 +240,26 @@ fn call_live(client: &mut Option<cc_engine::live::Client>, name: &str, args: Val
     tool_result(result)
 }
 
+/// A tool result: the command's JSON as text and as structured content;
+/// failures are tool errors the model can read and correct. A result with a
+/// top-level `"$image"` (`mime` and base64 `data`, as `view_image` returns)
+/// also carries it as an image content block, and leaves it out of the text
+/// and structured content.
 fn tool_result(result: Result<Value, Value>) -> Value {
     match result {
-        Ok(out) => {
+        Ok(mut out) => {
+            let image = out.as_object_mut().and_then(|o| o.remove("$image"));
             let text = serde_json::to_string_pretty(&out).unwrap_or_default();
+            // Structured content must be an object.
             let structured = if out.is_object() { out } else { json!({ "result": out }) };
-            json!({ "content": [{ "type": "text", "text": text }], "structuredContent": structured, "isError": false })
+            let mut content = Vec::new();
+            if let Some(image) = image
+                && let (Some(data), Some(mime)) = (image["data"].as_str(), image["mime"].as_str())
+            {
+                content.push(json!({ "type": "image", "data": data, "mimeType": mime }));
+            }
+            content.push(json!({ "type": "text", "text": text }));
+            json!({ "content": content, "structuredContent": structured, "isError": false })
         }
         Err(e) => {
             let text = serde_json::to_string_pretty(&json!({ "error": e })).unwrap_or_default();
@@ -284,5 +287,29 @@ mod tests {
         assert_eq!(replies[1]["error"]["code"], -32700);
         assert_eq!(replies[2]["id"], 1);
         assert!(replies[2]["result"].is_object());
+    }
+
+    #[test]
+    fn view_image_returns_an_image_content_block() {
+        let mut session = Session::default();
+        let plan = session.execute("views_list", json!({})).unwrap();
+        let plan = plan
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["category"] == "floor_plan")
+            .map(|v| v["id"].clone())
+            .expect("the default project has a floor plan");
+        let result = call(&mut session, "view_image", json!({ "view": plan, "max_px": 400 }));
+        assert_eq!(result["isError"], false, "{result}");
+        let content = result["content"].as_array().unwrap();
+        assert_eq!(content[0]["type"], "image");
+        assert_eq!(content[0]["mimeType"], "image/png");
+        let png = cc_core::raster::base64_decode(content[0]["data"].as_str().unwrap()).unwrap();
+        assert!(png.starts_with(b"\x89PNG"));
+        assert_eq!(content[1]["type"], "text");
+        assert!(!content[1]["text"].as_str().unwrap().contains("$image"));
+        assert!(result["structuredContent"].get("$image").is_none());
+        assert!(result["structuredContent"]["width"].as_f64().unwrap() <= 400.0);
     }
 }

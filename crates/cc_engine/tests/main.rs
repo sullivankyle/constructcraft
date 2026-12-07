@@ -115,6 +115,7 @@ mod truss;
 mod underlay;
 mod unknown_params;
 mod view_detailing;
+mod view_image;
 mod view_marks;
 mod view_range;
 mod visual_style;
