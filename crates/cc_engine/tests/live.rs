@@ -75,9 +75,10 @@ fn view_image_is_allowed() {
     let mut s = Session::default();
     let views = s.execute("views_list", json!({ "category": "floor_plan" })).unwrap();
     let plan = views[0]["id"].clone();
-    let reply = run_request(&mut s, "view_image", json!({ "view": plan, "max_px": 200 }), &[]);
-    assert!(reply.get("error").is_none(), "{reply}");
-    assert_eq!(reply["result"]["$image"]["mime"], "image/png");
+    let request = json!({ "token": "t", "id": 1, "command": "view_image", "args": { "view": plan, "max_px": 200 } });
+    let replies = serve(&mut s, "t", &[request]);
+    assert!(replies[0].get("error").is_none(), "{replies:?}");
+    assert_eq!(replies[0]["result"]["$image"]["mime"], "image/png");
 }
 
 #[test]
