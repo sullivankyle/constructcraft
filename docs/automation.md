@@ -1159,6 +1159,8 @@ The app starts the link when it opens: it listens on `127.0.0.1` only, on a port
 
 Over the link, requests run with no file access: commands that open, create, save, import or export are refused, also edits that read a file named in their arguments, so the app always knows which file it has open; the user saves from the app. Requests are also refused while no project is open or a sketch or the component editor is active. The tools list still comes from `ccad`'s own catalog, so start it with the same `--plugins` as the app to call plugin commands.
 
+To see what it drew, a client calls `view_image` with a view or sheet (`dpi`, at most 200; `max_px`, the longest side; `crop`, a part of the paper in millimeters to zoom into): it writes nothing, so the link lets it through, and the MCP server returns the picture as an image in the tool result, with its size, scale and paper in the text.
+
 Other programs can use the link directly: connect to the port and send one JSON object per line, `{"token": "…", "id": 1, "command": "wall_create", "args": {"start": [0, 0], "end": [5, 0]}}`; each reply is one line, `{"id": 1, "result": …}` or `{"id": 1, "error": {"code": …, "message": …}}`. A wrong token ends the connection. The protocol is `cc_engine::live`.
 
 ## For developers: adding a command

@@ -1158,6 +1158,8 @@ O aplicativo inicia o link ao abrir: escuta só em `127.0.0.1`, numa porta escol
 
 Pelo link, os pedidos rodam sem acesso a arquivos: comandos que abrem, criam, salvam, importam ou exportam são recusados, e também edições que leem um arquivo indicado nos argumentos, para que o aplicativo sempre saiba qual arquivo tem aberto; o usuário salva pelo aplicativo. Pedidos também são recusados quando não há projeto aberto ou quando um esboço ou o editor de componentes está ativo. A lista de ferramentas vem do catálogo do próprio `ccad`, então inicie-o com os mesmos `--plugins` do aplicativo para chamar comandos de plugins.
 
+Para ver o que desenhou, o cliente chama `view_image` com uma vista ou folha (`dpi`, no máximo 200; `max_px`, o lado maior; `crop`, uma parte do papel em milímetros para ampliar): ela não grava nada, então o link a deixa passar, e o servidor MCP devolve a imagem no resultado da ferramenta, com o tamanho, a escala e o papel no texto.
+
 Outros programas podem usar o link diretamente: conecte-se à porta e envie um objeto JSON por linha, `{"token": "…", "id": 1, "command": "wall_create", "args": {"start": [0, 0], "end": [5, 0]}}`; cada resposta é uma linha, `{"id": 1, "result": …}` ou `{"id": 1, "error": {"code": …, "message": …}}`. Um token errado encerra a conexão. O protocolo é `cc_engine::live`.
 
 ## Para desenvolvedores: criar um comando

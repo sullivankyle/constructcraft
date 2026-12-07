@@ -698,11 +698,23 @@ fn layout_on_paper(
 /// the system's fallback fonts (`fonts::fallbacks`: CJK, Lao) for the
 /// characters Inter lacks.
 pub fn to_png(drawing: &Drawing2D, paper: DVec2, dpi: f64) -> Result<Vec<u8>, String> {
+    to_png_region(drawing, paper, DVec2::ZERO, paper, dpi)
+}
+
+/// PNG image of the part of the sheet between `min` and `max` (paper
+/// millimeters from the bottom-left corner, clipped to the paper), drawn as
+/// [`to_png`] draws the whole sheet.
+pub fn to_png_region(drawing: &Drawing2D, paper: DVec2, min: DVec2, max: DVec2, dpi: f64) -> Result<Vec<u8>, String> {
     use resvg::{tiny_skia, usvg};
     if !(dpi.is_finite() && dpi > 0.0) {
         return Err("the resolution must be positive".into());
     }
-    let px = (paper / 25.4 * dpi).round();
+    let (lo, hi) = (min.max(DVec2::ZERO), max.min(paper));
+    if !(lo.is_finite() && hi.is_finite() && hi.x > lo.x && hi.y > lo.y) {
+        return Err("the region does not overlap the paper".into());
+    }
+    let region = hi - lo;
+    let px = (region / 25.4 * dpi).round();
     if !(px.is_finite() && px.x >= 1.0 && px.y >= 1.0) || px.x * px.y > MAX_PIXELS as f64 {
         return Err(format!("the image would be {} x {} pixels: lower the resolution", px.x, px.y));
     }
@@ -713,8 +725,15 @@ pub fn to_png(drawing: &Drawing2D, paper: DVec2, dpi: f64) -> Result<Vec<u8>, St
     let tree = usvg::Tree::from_str(&source, &usvg::Options::default()).map_err(|e| e.to_string())?;
     let mut pixmap = tiny_skia::Pixmap::new(w, h).ok_or("the image is too large")?;
     pixmap.fill(tiny_skia::Color::WHITE);
+    // The tree is the whole paper; scale it to the region's pixels and move
+    // the region's top-left corner (SVG y runs down) to the origin.
     let size = tree.size();
-    let transform = tiny_skia::Transform::from_scale(w as f32 / size.width(), h as f32 / size.height());
+    let (sx, sy) = (
+        w as f32 / (size.width() * (region.x / paper.x) as f32),
+        h as f32 / (size.height() * (region.y / paper.y) as f32),
+    );
+    let (tx, ty) = (-(lo.x / region.x) as f32 * w as f32, -((paper.y - hi.y) / region.y) as f32 * h as f32);
+    let transform = tiny_skia::Transform::from_row(sx, 0.0, 0.0, sy, tx, ty);
     resvg::render(&tree, transform, &mut pixmap.as_mut());
     let mut out = Vec::new();
     let mut encoder = png::Encoder::new(&mut out, w, h);
@@ -855,6 +874,30 @@ endstream",
         v.line(DVec2::ZERO, DVec2::new(10.0, 5.0), crate::LineStyle::Cut, None);
         let (_, paper) = view_on_paper(&v, 100, 5.0);
         assert!((paper - DVec2::new(110.0, 60.0)).length() < 1e-9, "{paper}");
+    }
+
+    #[test]
+    fn png_region_draws_only_that_part_of_the_paper() {
+        // A line across the left half of a 40 x 12 mm sheet.
+        let mut d = Drawing2D::default();
+        d.line(DVec2::new(2.0, 6.0), DVec2::new(18.0, 6.0), LineStyle::Cut, None);
+        let paper = DVec2::new(40.0, 12.0);
+        let dark = |png: &[u8]| {
+            let mut reader = png::Decoder::new(std::io::Cursor::new(png)).read_info().unwrap();
+            let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+            let info = reader.next_frame(&mut buf).unwrap();
+            let pixels = buf[..info.buffer_size()].chunks(4).filter(|p| p[0] < 128).count();
+            (info.width, info.height, pixels)
+        };
+        let (w, h, left) = dark(&to_png_region(&d, paper, DVec2::ZERO, DVec2::new(20.0, 12.0), 254.0).unwrap());
+        assert_eq!((w, h), (200, 120));
+        assert!(left > 0, "the line is in the left half");
+        let (_, _, right) = dark(&to_png_region(&d, paper, DVec2::new(20.0, 0.0), paper, 254.0).unwrap());
+        assert_eq!(right, 0, "nothing in the right half");
+        // Clipped to the paper; a region off the paper is an error.
+        let (w, _, _) = dark(&to_png_region(&d, paper, DVec2::new(30.0, 0.0), DVec2::new(90.0, 12.0), 254.0).unwrap());
+        assert_eq!(w, 100);
+        assert!(to_png_region(&d, paper, DVec2::new(50.0, 0.0), DVec2::new(60.0, 5.0), 254.0).is_err());
     }
     /// The text a PDF reader extracts from each text object: Helvetica strings
     /// as written, Inter strings decoded through the ToUnicode map.

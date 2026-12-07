@@ -422,6 +422,89 @@ impl Command for ViewExport {
     }
 }
 
+/// A picture of a view or sheet as a PNG image, returned in the result
+/// instead of written to a file, so a client (an MCP client over the live
+/// link, for one) can look at what is drawn. The view is laid out on paper
+/// as `view_export` lays it out for a PNG; `crop` picks a part of that paper
+/// to zoom into. The resolution is lowered when needed so the longer side
+/// stays within `max_px`. The result holds the image as `"$image"`
+/// (`mime` and base64 `data`), which the MCP server returns as an image
+/// content block, plus its `width` and `height` in pixels, the `dpi` used,
+/// the `paper_mm` size and the `region_mm` drawn.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ViewImage {
+    /// View or sheet id or name.
+    pub view: Ref,
+    /// Resolution in dots per inch (default 100, at most 200).
+    #[serde(default)]
+    pub dpi: Option<f64>,
+    /// Longest side of the image in pixels (default 2000, at most 4000).
+    #[serde(default)]
+    pub max_px: Option<u32>,
+    /// Part of the paper to draw, `[[x0, y0], [x1, y1]]` in paper
+    /// millimeters from its bottom-left corner (default: all of it).
+    #[serde(default)]
+    pub crop: Option<[[f64; 2]; 2]>,
+}
+
+/// Default and largest resolution of `view_image`, dots per inch.
+const IMAGE_DPI: (f64, f64) = (100.0, 200.0);
+/// Default and largest long side of `view_image`, pixels.
+const IMAGE_MAX_PX: (u32, u32) = (2000, 4000);
+
+impl Command for ViewImage {
+    const NAME: &'static str = "view_image";
+    const KIND: CommandKind = CommandKind::Query;
+    fn run(self, s: &mut Session) -> Result<Value> {
+        let id = refs::view(s.project(), &self.view)?;
+        let dpi = refs::positive(self.dpi.unwrap_or(IMAGE_DPI.0), "dpi")?.min(IMAGE_DPI.1);
+        let max_px = self.max_px.unwrap_or(IMAGE_MAX_PX.0);
+        if max_px == 0 {
+            return Err(EngineError::invalid("max_px must be positive"));
+        }
+        let max_px = max_px.min(IMAGE_MAX_PX.1);
+        let (drawing, paper) = ViewExport::page(s, Ref::Id(id.0))?;
+        let (lo, hi) = match self.crop {
+            Some([a, b]) => {
+                let (a, b) = (glam::DVec2::from(a), glam::DVec2::from(b));
+                if !(a.is_finite() && b.is_finite()) {
+                    return Err(EngineError::invalid("crop must be finite numbers"));
+                }
+                (a.min(b).max(glam::DVec2::ZERO), a.max(b).min(paper))
+            }
+            None => (glam::DVec2::ZERO, paper),
+        };
+        if !(hi.x > lo.x && hi.y > lo.y) {
+            return Err(EngineError::invalid("crop does not overlap the paper"));
+        }
+        let region = hi - lo;
+        // Lower the resolution so the longer side fits in max_px.
+        let dpi = dpi.min(max_px as f64 * 25.4 / region.max_element());
+        let png =
+            guard(|| cc_views::export::to_png_region(&drawing, paper, lo, hi, dpi))?.map_err(EngineError::invalid)?;
+        let px = (region / 25.4 * dpi).round();
+        let (name, scale_text) = match s.project().view(id) {
+            Some(v) if !matches!(v.kind, ViewKind::Sheet { .. }) => {
+                (v.name.clone(), Some(cc_core::scale::label(s.project().measurement_system(), v.scale)))
+            }
+            Some(v) => (v.name.clone(), None),
+            None => return Err(EngineError::not_found("view")),
+        };
+        Ok(json!({
+            "$image": { "mime": "image/png", "data": cc_core::raster::base64_encode(&png) },
+            "width": px.x,
+            "height": px.y,
+            "view": id.0,
+            "name": name,
+            "scale_text": scale_text,
+            "dpi": dpi,
+            "paper_mm": [paper.x, paper.y],
+            "region_mm": [[lo.x, lo.y], [hi.x, hi.y]],
+        }))
+    }
+}
+
 /// Export a schedule view as CSV (UTF-8; semicolons when the decimal comma is used).
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
