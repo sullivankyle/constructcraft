@@ -26,6 +26,11 @@ pub struct Grants {
     read: BTreeSet<PathBuf>,
     read_dirs: BTreeSet<PathBuf>,
     write: BTreeSet<PathBuf>,
+    write_dirs: BTreeSet<PathBuf>,
+    /// Files never written, even inside a granted folder.
+    protected: BTreeSet<PathBuf>,
+    /// Why a path was refused, when not the plugin rule (the live link names its folders).
+    note: Option<String>,
 }
 
 impl Grants {
@@ -55,6 +60,36 @@ impl Grants {
         Ok(key)
     }
 
+    /// Grant writing any file inside `dir` (and its subfolders), except the
+    /// protected ones ([`Grants::protect`]).
+    pub fn grant_write_dir(&mut self, dir: &Path) -> Result<PathBuf, String> {
+        let key = std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        if !key.is_dir() {
+            return Err(format!("{} is not a folder", dir.display()));
+        }
+        self.write_dirs.insert(key.clone());
+        Ok(key)
+    }
+
+    /// Never write `path`, even inside a granted folder (for example, the
+    /// open project's own file).
+    pub fn protect(&mut self, path: &Path) {
+        if let Ok(key) = write_key(path) {
+            self.protected.insert(key);
+        }
+    }
+
+    /// Say `note` when a path is refused, instead of the plugin rule.
+    pub fn with_note(mut self, note: impl Into<String>) -> Grants {
+        self.note = Some(note.into());
+        self
+    }
+
+    /// Why a path outside the grants is refused, if a note was given.
+    pub fn note(&self) -> Option<&str> {
+        self.note.as_deref()
+    }
+
     /// Whether `path` may be read.
     pub fn may_read(&self, path: &Path) -> bool {
         read_key(path).is_ok_and(|k| self.read.contains(&k) || self.read_dirs.iter().any(|d| k.starts_with(d)))
@@ -62,7 +97,10 @@ impl Grants {
 
     /// Whether `path` may be written.
     pub fn may_write(&self, path: &Path) -> bool {
-        write_key(path).is_ok_and(|k| self.write.contains(&k))
+        write_key(path).is_ok_and(|k| {
+            !self.protected.contains(&k)
+                && (self.write.contains(&k) || self.write_dirs.iter().any(|d| k.starts_with(d)))
+        })
     }
 
     /// The keys of the paths that may be read.
@@ -80,6 +118,9 @@ impl Grants {
             read: self.read.intersection(&other.read).cloned().collect(),
             read_dirs: self.read_dirs.intersection(&other.read_dirs).cloned().collect(),
             write: self.write.intersection(&other.write).cloned().collect(),
+            write_dirs: self.write_dirs.intersection(&other.write_dirs).cloned().collect(),
+            protected: self.protected.union(&other.protected).cloned().collect(),
+            note: self.note.clone().or_else(|| other.note.clone()),
         }
     }
 }
@@ -247,5 +288,31 @@ mod tests {
         assert!(!granted.may_write(&dir.join("other.idf")));
         assert_eq!(granted.narrow(&FileAccess::Granted(Grants::new())), FileAccess::Granted(Grants::new()));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn folders_grant_what_is_inside_but_not_protected_files() {
+        let dir = std::env::temp_dir().join(format!("cc-files-d-{}", std::process::id()));
+        let outside = std::env::temp_dir().join(format!("cc-files-o-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(dir.join("sub").join("in.png"), "x").unwrap();
+        std::fs::write(outside.join("out.png"), "x").unwrap();
+        std::fs::write(dir.join("model.ccad"), "x").unwrap();
+        let mut g = Grants::new();
+        g.grant_read_dir(&dir).unwrap();
+        g.grant_write_dir(&dir).unwrap();
+        g.protect(&dir.join("model.ccad"));
+        assert!(g.grant_write_dir(&dir.join("sub").join("in.png")).is_err(), "a file is not a folder");
+        assert!(g.may_read(&dir.join("sub").join("in.png")));
+        assert!(g.may_write(&dir.join("sub").join("new.pdf")));
+        assert!(g.may_write(&dir.join("sub").join("..").join("new.pdf")));
+        assert!(!g.may_write(&dir.join("model.ccad")), "protected");
+        assert!(g.may_read(&dir.join("model.ccad")), "protected files can still be read");
+        assert!(!g.may_read(&outside.join("out.png")));
+        assert!(!g.may_write(&outside.join("new.pdf")));
+        assert!(!g.may_write(&dir.join("..").join(outside.file_name().unwrap()).join("new.pdf")));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 }

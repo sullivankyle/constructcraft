@@ -4,9 +4,10 @@
 //!
 //! A thread accepts connections on `127.0.0.1` and passes each request to the interface thread,
 //! which runs it between frames ([`poll`]) and sends the reply back. Requests must carry the
-//! token written to the discovery file, which only this user can read. Requests run with no
-//! file access (`cc_engine::live::run_request`): the window's own File tab opens, saves,
-//! imports and exports, so the app always knows what file it has open.
+//! token written to the discovery file, which only this user can read. Requests read and write
+//! files only in the open project's folder and those of `CONSTRUCTCRAFT_LIVE_DIRS`
+//! (`cc_engine::live::run_request`), and cannot replace the open project: the window's own File
+//! tab opens and creates, so the app always knows what file it has open.
 
 use crate::state::AppState;
 use cc_engine::live::{Endpoint, error, new_token};
@@ -30,6 +31,9 @@ pub struct Live {
     endpoint: Endpoint,
     /// The discovery file.
     path: std::path::PathBuf,
+    /// Folders besides the open project's where requests may read and write files
+    /// (`CONSTRUCTCRAFT_LIVE_DIRS`, read at start).
+    folders: Vec<std::path::PathBuf>,
 }
 
 impl Drop for Live {
@@ -82,7 +86,8 @@ fn start_at(ctx: &egui::Context, path: std::path::PathBuf) -> Option<Live> {
         })
         .ok()?;
     log::info!("live link on 127.0.0.1:{} ({})", endpoint.port, path.display());
-    Some(Live { rx, endpoint, path })
+    let folders = cc_engine::live::env_folders();
+    Some(Live { rx, endpoint, path, folders })
 }
 
 /// One client: requests go to the interface thread, which runs them between frames.
@@ -103,7 +108,7 @@ pub fn poll(live: Option<&Live>, state: &mut AppState, ctx: &egui::Context) {
     let mut ran = false;
     for _ in 0..PER_FRAME {
         let Ok(req) = live.rx.try_recv() else { break };
-        let _ = req.reply.send(run(state, &req.command, req.args));
+        let _ = req.reply.send(run(state, &req.command, req.args, &live.folders));
         ran = true;
     }
     if ran {
@@ -112,14 +117,14 @@ pub fn poll(live: Option<&Live>, state: &mut AppState, ctx: &egui::Context) {
     }
 }
 
-fn run(state: &mut AppState, command: &str, args: Value) -> Value {
+fn run(state: &mut AppState, command: &str, args: Value, folders: &[std::path::PathBuf]) -> Value {
     if !state.project_open || state.show_home {
         return error(Value::Null, "rejected", "no project is open in ConstructCraft; open or create one first");
     }
     if state.sketch.is_some() || state.component_env.is_some() {
         return error(Value::Null, "rejected", "ConstructCraft is in a sketch or component editor; finish it first");
     }
-    cc_engine::live::run_request(&mut state.session, command, args)
+    cc_engine::live::run_request(&mut state.session, command, args, folders)
 }
 
 #[cfg(test)]

@@ -9,11 +9,13 @@
 //!
 //! and reads one JSON reply per line: `{"id": 1, "result": …}` or `{"id": 1, "error": {…}}`.
 //! The command runs in the app's open project, as one undo step, the way the command palette
-//! runs it ([`run_request`]), with no file access: commands that open, save, import or export
-//! are refused, so the app always knows which file it has open and a client cannot read or
-//! write files through it.
+//! runs it ([`run_request`]). It may read and write files only inside the allowed folders
+//! ([`allowed_folders`]: the open project's folder and those of [`ENV_DIRS`]), and never the
+//! open project's own file; commands that replace the open project (new, open, IFC or Revit
+//! import) or work with files they do not check are refused, so the app always knows which
+//! file it has open.
 
-use crate::{FileAccess, Session};
+use crate::{FileAccess, Grants, Session};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -22,6 +24,10 @@ use std::path::{Path, PathBuf};
 pub const ENV_SWITCH: &str = "CONSTRUCTCRAFT_LIVE";
 /// Environment variable that fixes the port (otherwise the system picks a free one).
 pub const ENV_PORT: &str = "CONSTRUCTCRAFT_LIVE_PORT";
+/// Environment variable naming more folders the live link may read and write files in, besides
+/// the open project's folder: a list in the system's path separator (`;` on Windows, `:`
+/// elsewhere).
+pub const ENV_DIRS: &str = "CONSTRUCTCRAFT_LIVE_DIRS";
 /// Longest request line read, in bytes; a longer one ends the connection.
 pub const MAX_LINE: usize = 16 * 1024 * 1024;
 
@@ -100,22 +106,79 @@ pub fn disabled_by_env() -> bool {
     std::env::var(ENV_SWITCH).is_ok_and(|v| switched_off(&v))
 }
 
+/// The folders [`ENV_DIRS`] names (empty entries are skipped).
+pub fn env_folders() -> Vec<PathBuf> {
+    std::env::var_os(ENV_DIRS)
+        .map(|v| std::env::split_paths(&v).filter(|p| !p.as_os_str().is_empty()).collect())
+        .unwrap_or_default()
+}
+
+/// The folders a request may read and write files in, canonical and without repeats: the open
+/// project's folder (once it has a file) and `extra`. Folders that do not exist are left out.
+pub fn allowed_folders(session: &Session, extra: &[PathBuf]) -> Vec<PathBuf> {
+    let project =
+        session.doc.path.as_deref().and_then(|p| crate::files::lexical(p).ok()?.parent().map(Path::to_path_buf));
+    let mut out: Vec<PathBuf> = Vec::new();
+    for dir in project.into_iter().chain(extra.iter().cloned()) {
+        if let Ok(key) = std::fs::canonicalize(&dir)
+            && key.is_dir()
+            && !out.contains(&key)
+        {
+            out.push(key);
+        }
+    }
+    out
+}
+
+/// Reading and writing inside `folders`, but never the open project's file.
+fn grants(session: &Session, folders: &[PathBuf]) -> Grants {
+    let note = if folders.is_empty() {
+        format!(
+            "over the live link files are allowed only in the open project's folder, and this project has no file              yet (save it once from the app), or in the folders of {ENV_DIRS}"
+        )
+    } else {
+        let list: Vec<String> = folders.iter().map(|f| f.display().to_string()).collect();
+        format!(
+            "over the live link files are allowed only in {} (the open project's folder and {ENV_DIRS}), and the              open project's own file is never written",
+            list.join("; ")
+        )
+    };
+    let mut g = Grants::new().with_note(note);
+    for dir in folders {
+        // Both only fail for a folder that went away since it was listed: then it is not granted.
+        let _ = g.grant_read_dir(dir);
+        let _ = g.grant_write_dir(dir);
+    }
+    if let Some(path) = &session.doc.path {
+        g.protect(path);
+    }
+    g
+}
+
 /// An error reply.
 pub fn error(id: Value, code: &str, message: &str) -> Value {
     json!({ "id": id, "error": { "code": code, "message": message } })
 }
 
-/// Run one request in `session` with no file access: `{"result": …}` (plus `"printed"`, the
-/// lines plugins printed) or `{"error": …}`. An edit is one undo step, as from the palette.
-pub fn run_request(session: &mut Session, command: &str, args: Value) -> Value {
-    if session.kind_of(command) == Some(crate::CommandKind::File) {
+/// Run one request in `session`: `{"result": …}` (plus `"printed"`, the lines plugins printed)
+/// or `{"error": …}`. An edit is one undo step, as from the palette. Files may be read and
+/// written only inside [`allowed_folders`] (the open project's folder and `extra`), never the
+/// open project's own file; `File` commands that do not check their paths
+/// ([`Command::CHECKS_PATHS`](crate::Command::CHECKS_PATHS)), which replace the open project or
+/// read files they do not check, are refused.
+pub fn run_request(session: &mut Session, command: &str, args: Value, extra: &[PathBuf]) -> Value {
+    if session.kind_of(command) == Some(crate::CommandKind::File) && !crate::registry::checks_paths(command) {
         return error(
             Value::Null,
             "rejected",
-            &format!("{command} works with files; over the live link use the app's File tab (Save is Ctrl+S)"),
+            &format!(
+                "{command} replaces the open project or works with files the live link does not check; use the                  app's File tab (Save is Ctrl+S)"
+            ),
         );
     }
-    let result = session.with_files(FileAccess::None, |s| s.execute(command, args));
+    let folders = allowed_folders(session, extra);
+    let access = FileAccess::Granted(grants(session, &folders));
+    let result = session.with_files(access, |s| s.execute(command, args));
     let printed = session.take_extension_messages();
     match result {
         Ok(out) => {
