@@ -7,7 +7,8 @@
 //! token written to the discovery file, which only this user can read. Requests read and write
 //! files only in the open project's folder and those of `CONSTRUCTCRAFT_LIVE_DIRS`
 //! (`cc_engine::live::run_request`), and cannot replace the open project: the window's own File
-//! tab opens and creates, so the app always knows what file it has open.
+//! tab opens and creates, so the app always knows what file it has open. `project_save` without
+//! a path saves the open project to its file with the window's own Save ([`save`]).
 
 use crate::state::AppState;
 use cc_engine::live::{Endpoint, error, new_token};
@@ -124,7 +125,46 @@ fn run(state: &mut AppState, command: &str, args: Value, folders: &[std::path::P
     if state.sketch.is_some() || state.component_env.is_some() {
         return error(Value::Null, "rejected", "ConstructCraft is in a sketch or component editor; finish it first");
     }
+    if command == "project_save" {
+        return save(state, &args);
+    }
     cc_engine::live::run_request(&mut state.session, command, args, folders)
+}
+
+/// `project_save` over the link: the window's own Save (title, unsaved flag, recent projects),
+/// for a project that already has a file. Saving to another path would change the window's
+/// file, so it is refused (Save As is the user's, in the File tab).
+fn save(state: &mut AppState, args: &Value) -> Value {
+    let empty = serde_json::Map::new();
+    let object = match args {
+        Value::Null => &empty,
+        Value::Object(o) => o,
+        _ => return error(Value::Null, "invalid_arguments", "project_save: the arguments must be an object"),
+    };
+    if let Some(key) = object.keys().find(|k| *k != "path") {
+        return error(Value::Null, "invalid_arguments", &format!("project_save: unknown field `{key}`"));
+    }
+    if object.get("path").is_some_and(|p| !p.is_null()) {
+        return error(
+            Value::Null,
+            "rejected",
+            "project_save with a path would change the file open in ConstructCraft; over the live link save              without a path (to the open file), or use Save As in the app's File tab",
+        );
+    }
+    let Some(path) = state.session.doc.path.clone() else {
+        return error(
+            Value::Null,
+            "rejected",
+            "the project open in ConstructCraft has no file yet; save it once from the app (Ctrl+S)",
+        );
+    };
+    if crate::actions::save(state, false) {
+        serde_json::json!({ "result": { "path": path } })
+    } else {
+        // The window shows the error too.
+        let message = state.dialogs.error.clone().unwrap_or_else(|| "the project was not saved".into());
+        error(Value::Null, "io", &message)
+    }
 }
 
 #[cfg(test)]
@@ -176,6 +216,47 @@ mod tests {
 
         drop(live);
         assert!(Endpoint::read_from(&file).is_none(), "discovery file removed on exit");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// `project_save` without a path saves the open file with the window's Save; with a path,
+    /// or before the project has a file, it is refused and nothing is written.
+    #[test]
+    fn a_client_saves_the_open_file() {
+        let dir = std::env::temp_dir().join(format!("cc-live-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut state = AppState::new(cc_core::Document::new(crate::actions::new_project()));
+        state.project_open = true;
+        state.show_home = false;
+
+        let unsaved = run(&mut state, "project_save", json!({}), &[]);
+        assert_eq!(unsaved["error"]["code"], "rejected", "{unsaved}");
+
+        let file = dir.join("model.ccad");
+        state.session.execute("project_save", json!({ "path": file })).unwrap();
+        run(&mut state, "wall_create", json!({ "start": [0, 0], "end": [5, 0] }), &[]);
+        assert!(state.session.doc.is_dirty());
+        let before = std::fs::read(&file).unwrap();
+
+        let other = dir.join("other.ccad");
+        for (args, code) in [
+            (json!({ "path": other }), "rejected"),
+            (json!({ "path": file, "extra": 1 }), "invalid_arguments"),
+            (json!([]), "invalid_arguments"),
+        ] {
+            let reply = run(&mut state, "project_save", args.clone(), &[]);
+            assert_eq!(reply["error"]["code"], code, "{args}: {reply}");
+        }
+        assert!(!other.exists());
+        assert!(state.session.doc.is_dirty());
+
+        let saved = run(&mut state, "project_save", json!({}), &[]);
+        assert!(saved.get("error").is_none(), "{saved}");
+        assert_eq!(saved["result"]["path"], json!(file));
+        assert!(!state.session.doc.is_dirty(), "the unsaved flag is cleared");
+        assert_ne!(std::fs::read(&file).unwrap(), before, "the file holds the new wall");
+        assert_eq!(state.session.doc.path.as_deref(), Some(file.as_path()));
         let _ = std::fs::remove_dir_all(dir);
     }
 }
