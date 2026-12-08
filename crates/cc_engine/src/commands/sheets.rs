@@ -381,6 +381,11 @@ pub enum SheetPieceArg {
         /// Degrees counter-clockwise.
         #[serde(default)]
         rotation: Option<ExprArg>,
+        /// How it is written: `bold`, `italic`, `underline`, `width_factor`
+        /// (0.2 to 5), `line_spacing` (times the normal, 0.5 to 5) and
+        /// `tab_stops` (millimeters from its start, increasing), as a text type's.
+        #[serde(default)]
+        format: Option<serde_json::Value>,
     },
     /// A PNG, JPEG, GIF, BMP or WebP picture filling a rectangle from its bottom-left corner (x, y).
     Image {
@@ -432,7 +437,16 @@ impl SheetPieceArg {
                     mirrored: *mirrored,
                 }
             }
-            SheetPieceArg::Text { x, y, text, size, anchor, rotation } => {
+            SheetPieceArg::Text { x, y, text, size, anchor, rotation, format } => {
+                let format: cc_core::TextFormat = match format {
+                    Some(v) => {
+                        serde_json::from_value(v.clone()).map_err(|e| EngineError::invalid(format!("format: {e}")))?
+                    }
+                    None => cc_core::TextFormat::default(),
+                };
+                if let Some(problem) = format.problem() {
+                    return Err(EngineError::invalid(format!("format: {problem}")));
+                }
                 if text.chars().count() > title_block::MAX_SHEET_TEXT {
                     return Err(EngineError::invalid(format!(
                         "a text holds at most {} characters",
@@ -461,6 +475,7 @@ impl SheetPieceArg {
                     size,
                     anchor,
                     rotation: opt(rotation)?,
+                    format,
                 }
             }
             SheetPieceArg::Image { x, y, width, height, image_path, image } => SheetShape::Image {
@@ -597,7 +612,8 @@ pub struct ComponentSheetPieceAdd {
     /// The piece, by `kind`: `stroke` (`points` as [{u, v, radius}], `closed`,
     /// `weight`, `color`, `fill`, `pattern`), `text` (`x`, `y`, `text` with
     /// `{fields}`, `size`, `anchor`: left, center, right or middle,
-    /// `rotation`), `image` (`x`, `y`, `width`, `height`, and `image_path` or
+    /// `rotation`, `format`: `bold`, `italic`, `underline`, `width_factor`,
+    /// `line_spacing`, `tab_stops` as a text type's), `image` (`x`, `y`, `width`, `height`, and `image_path` or
     /// base64 `image`) or, in a detail component, `nested` (`component`,
     /// `x`, `y`, `rotation`, `scale`, `mirrored`). A title block's are
     /// millimeters from the paper's bottom-left corner, as numbers or

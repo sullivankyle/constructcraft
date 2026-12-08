@@ -212,7 +212,9 @@ impl Project {
                 TypeData::Dimension { text_size, style } => {
                     repairs += usize::from(fix_positive(text_size, 2.5)) + style.repair()
                 }
-                TypeData::Text { size, .. } => repairs += usize::from(fix_positive(size, 2.5)),
+                TypeData::Text { size, format, .. } => {
+                    repairs += usize::from(fix_positive(size, 2.5)) + format.repair();
+                }
                 TypeData::LevelMark { text_size, datum, .. } => {
                     repairs += crate::level_mark::repair_type(text_size, datum)
                 }

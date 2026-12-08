@@ -50,7 +50,7 @@ pub use annotate::{
 pub use component_view::{ComponentView, ComponentViewKind, ViewConnector, ViewDimension, component_view};
 pub use drawing::{
     Anchor, BubbleHandle, Drawing2D, FittingTagHandle, InteriorArrow, LevelHandle, LevelHeadHandle, LineStyle,
-    MAX_HITS, MarkHandle, Pen, Prim, ResolvedPen, SectionHandle, TagHandle, halftone,
+    MAX_HITS, MarkHandle, Pen, Prim, ResolvedPen, SectionHandle, TagHandle, TextStyle, halftone,
 };
 pub use drawing_index::DrawingIndex;
 pub use legend::{keynote_table, legend};

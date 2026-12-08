@@ -108,6 +108,33 @@ pub enum Anchor {
     Center,
 }
 
+/// How a text's letters are drawn: bold, italic (slanted), and their width
+/// times the font's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextStyle {
+    pub bold: bool,
+    pub italic: bool,
+    pub width_factor: f64,
+}
+
+impl Default for TextStyle {
+    fn default() -> Self {
+        TextStyle { bold: false, italic: false, width_factor: 1.0 }
+    }
+}
+
+impl TextStyle {
+    /// The slant of italic letters, radians (none when upright).
+    pub fn slant(&self) -> f64 {
+        if self.italic { 12f64.to_radians() } else { 0.0 }
+    }
+
+    /// The width factor, made safe to multiply by (1 when not a positive number).
+    pub fn width(&self) -> f64 {
+        if self.width_factor.is_finite() && self.width_factor > 0.0 { self.width_factor } else { 1.0 }
+    }
+}
+
 /// Drawing primitive, in view coordinates (meters on the view plane).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Prim {
@@ -140,6 +167,8 @@ pub enum Prim {
         /// The text's own color (`None`: the annotation ink, or what the
         /// view's graphics give its element).
         color: Option<[u8; 3]>,
+        /// Bold, italic and the letters' width (regular by default).
+        style: TextStyle,
     },
     /// A picture filling the parallelogram from `origin` (its bottom-left
     /// corner) along `u` (its width) and `v` (its height).
@@ -165,7 +194,7 @@ impl Prim {
             Prim::Fill { pts, color, element, cut } => {
                 Prim::Fill { pts: pts.iter().map(|p| f(*p)).collect(), color: *color, element: *element, cut: *cut }
             }
-            Prim::Text { pos, text, size, anchor, angle, element, color } => Prim::Text {
+            Prim::Text { pos, text, size, anchor, angle, element, color, style } => Prim::Text {
                 pos: f(*pos),
                 text: text.clone(),
                 size: *size,
@@ -173,6 +202,7 @@ impl Prim {
                 angle: *angle,
                 element: *element,
                 color: *color,
+                style: *style,
             },
             Prim::Image { origin, u, v, image, element, faded } => {
                 let o = f(*origin);
@@ -545,7 +575,16 @@ impl Drawing2D {
     }
 
     pub fn text_at(&mut self, pos: DVec2, text: impl Into<String>, size: f64, anchor: Anchor, angle: f64) {
-        self.prims.push(Prim::Text { pos, text: text.into(), size, anchor, angle, element: None, color: None });
+        self.prims.push(Prim::Text {
+            pos,
+            text: text.into(),
+            size,
+            anchor,
+            angle,
+            element: None,
+            color: None,
+            style: TextStyle::default(),
+        });
     }
 
     /// Text that annotates `element` (a tag, a dimension value…).
@@ -558,7 +597,16 @@ impl Drawing2D {
         angle: f64,
         element: Option<ElementId>,
     ) {
-        self.prims.push(Prim::Text { pos, text: text.into(), size, anchor, angle, element, color: None });
+        self.prims.push(Prim::Text {
+            pos,
+            text: text.into(),
+            size,
+            anchor,
+            angle,
+            element,
+            color: None,
+            style: TextStyle::default(),
+        });
     }
 
     /// [`Self::tag_text`] in its own `color` (`None`: the annotation ink).
@@ -571,7 +619,31 @@ impl Drawing2D {
         element: Option<ElementId>,
         color: Option<[u8; 3]>,
     ) {
-        self.prims.push(Prim::Text { pos, text: text.into(), size, anchor, angle, element, color });
+        self.prims.push(Prim::Text {
+            pos,
+            text: text.into(),
+            size,
+            anchor,
+            angle,
+            element,
+            color,
+            style: TextStyle::default(),
+        });
+    }
+
+    /// [`Self::colored_text`] with its letters drawn as `style` says.
+    #[allow(clippy::too_many_arguments)]
+    pub fn styled_text(
+        &mut self,
+        pos: DVec2,
+        text: impl Into<String>,
+        size: f64,
+        (anchor, angle): (Anchor, f64),
+        element: Option<ElementId>,
+        color: Option<[u8; 3]>,
+        style: TextStyle,
+    ) {
+        self.prims.push(Prim::Text { pos, text: text.into(), size, anchor, angle, element, color, style });
     }
 
     /// Circular arc approximated with line segments.
@@ -933,6 +1005,7 @@ mod tests {
             angle: 0.0,
             element: Some(ElementId(4)),
             color: None,
+            style: crate::TextStyle::default(),
         });
         d.line(v(-50.0, -50.0), v(100.0, 50.0), LineStyle::Thin, Some(ElementId(5)));
         d.background.insert(ElementId(5));

@@ -10,10 +10,12 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 const TEXT_GRAY: u8 = 20;
+/// The stroke that thickens bold letters, times the text height.
+const BOLD_STROKE: f64 = 0.045;
 
 /// Baseline offset (in text heights) from the anchor point, and the
 /// horizontal fraction of the text width left of it.
-fn anchor_offsets(anchor: Anchor) -> (f64, f64) {
+pub(crate) fn anchor_offsets(anchor: Anchor) -> (f64, f64) {
     match anchor {
         Anchor::LeftBottom => (0.28, 0.0),
         Anchor::CenterBottom => (0.28, 0.5),
@@ -99,16 +101,25 @@ fn svg(drawing: &Drawing2D, paper: DVec2, fonts: &[skrifa::FontRef]) -> String {
                     points.join(" ")
                 );
             }
-            Prim::Text { pos, text, size, anchor, angle, color, .. } => {
+            Prim::Text { pos, text, size, anchor, angle, color, style, .. } => {
                 if text.trim().is_empty() {
                     continue;
                 }
                 let [cr, cg, cb] = color.unwrap_or([TEXT_GRAY; 3]);
                 let fill = format!("rgb({cr},{cg},{cb})");
                 if !fonts.is_empty() {
-                    let d = glyph_path(fonts, text, *pos, *size, *anchor, *angle, h);
+                    let d = glyph_path(fonts, text, *pos, *size, (*anchor, *angle), *style, h);
                     if !d.is_empty() {
-                        let _ = writeln!(s, r#"<path d="{d}" fill="{fill}" stroke="none"/>"#);
+                        // Bold letters: the outlines also stroked, thickening them.
+                        let stroke = if style.bold {
+                            format!(
+                                r#"stroke="{fill}" stroke-width="{}" stroke-linejoin="round""#,
+                                num(size * BOLD_STROKE)
+                            )
+                        } else {
+                            r#"stroke="none""#.to_string()
+                        };
+                        let _ = writeln!(s, r#"<path d="{d}" fill="{fill}" {stroke}/>"#);
                     }
                     continue;
                 }
@@ -124,10 +135,12 @@ fn svg(drawing: &Drawing2D, paper: DVec2, fonts: &[skrifa::FontRef]) -> String {
                 };
                 let _ = writeln!(
                     s,
-                    r#"<text x="{}" y="{}" font-family="Helvetica, Arial, sans-serif" font-size="{}" text-anchor="{text_anchor}" fill="{fill}" stroke="none"{rotate}>{}</text>"#,
+                    r#"<text x="{}" y="{}" font-family="Helvetica, Arial, sans-serif" font-size="{}" text-anchor="{text_anchor}" fill="{fill}" stroke="none"{}{}{rotate}>{}</text>"#,
                     num(p.x),
                     y(p.y),
                     num(*size),
+                    if style.bold { r#" font-weight="bold""# } else { "" },
+                    if style.italic { r#" font-style="italic""# } else { "" },
                     xml_escape(text),
                 );
             }
@@ -263,7 +276,7 @@ pub fn to_pdf(drawing: &Drawing2D, paper: DVec2) -> Vec<u8> {
                 }
                 let _ = writeln!(Utf8(&mut content), "q {gs}{} rg {path}h f Q", rgb([r, g, b]));
             }
-            Prim::Text { pos, text, size, anchor, angle, color, .. } => {
+            Prim::Text { pos, text, size, anchor, angle, color, style, .. } => {
                 if text.trim().is_empty() {
                     continue;
                 }
@@ -277,7 +290,8 @@ pub fn to_pdf(drawing: &Drawing2D, paper: DVec2) -> Vec<u8> {
                     }
                 };
                 let (base, frac) = anchor_offsets(*anchor);
-                let width = ems * size;
+                let wide = style.width();
+                let width = ems * size * wide;
                 let (sin, cos) = angle.sin_cos();
                 let along = DVec2::new(cos, sin);
                 let up = DVec2::new(-sin, cos);
@@ -286,7 +300,20 @@ pub fn to_pdf(drawing: &Drawing2D, paper: DVec2) -> Vec<u8> {
                     Some(c) => format!("{} rg", rgb(*c)),
                     None => format!("{} g", num(TEXT_GRAY as f64 / 255.0)),
                 };
-                let _ = write!(Utf8(&mut content), "BT {ink} ");
+                // Bold letters are filled and stroked (render mode 2) in the same ink.
+                let bold = if style.bold {
+                    let stroke = match color {
+                        Some(c) => format!("{} RG", rgb(*c)),
+                        None => format!("{} G", num(TEXT_GRAY as f64 / 255.0)),
+                    };
+                    format!("{stroke} 2 Tr {} w 1 j ", num(size * BOLD_STROKE))
+                } else {
+                    String::new()
+                };
+                // The text's x axis carries the letters' width, its y axis the slant.
+                let x_axis = along * wide;
+                let y_axis = up + along * style.slant().tan();
+                let _ = write!(Utf8(&mut content), "BT {ink} {bold}");
                 for (i, (font, bytes)) in runs.into_iter().enumerate() {
                     let _ = write!(Utf8(&mut content), "/F{font} {} Tf ", num(*size));
                     // Each later run starts where the previous one's advance ends.
@@ -294,10 +321,10 @@ pub fn to_pdf(drawing: &Drawing2D, paper: DVec2) -> Vec<u8> {
                         let _ = write!(
                             Utf8(&mut content),
                             "{} {} {} {} {} {} Tm ",
-                            num(cos),
-                            num(sin),
-                            num(-sin),
-                            num(cos),
+                            num(x_axis.x),
+                            num(x_axis.y),
+                            num(y_axis.x),
+                            num(y_axis.y),
                             num(p.x),
                             num(p.y)
                         );
@@ -426,6 +453,23 @@ type PdfPicture = (u32, u32, Vec<u8>, Option<Vec<u8>>);
 const PDF_IMAGE_SIDE: u32 = 6000;
 
 const INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
+
+/// The width of `text` written `size` high in the drawings' font (Inter, as
+/// the exports draw it; no kerning), in the units of `size`. Characters Inter
+/// lacks count as the usual estimate (a full size for wide ones, else 0.6).
+pub fn text_advance(text: &str, size: f64) -> f64 {
+    use skrifa::MetadataProvider;
+    use skrifa::instance::{LocationRef, Size};
+    let estimate = |c: char| if c >= '\u{1100}' { size } else { 0.6 * size };
+    let Ok(font) = skrifa::FontRef::new(INTER) else {
+        return text.chars().map(estimate).sum();
+    };
+    let charmap = font.charmap();
+    let metrics = font.glyph_metrics(Size::new(size as f32), LocationRef::default());
+    text.chars()
+        .map(|c| charmap.map(c).and_then(|g| metrics.advance_width(g)).map_or_else(|| estimate(c), f64::from))
+        .sum()
+}
 
 /// A face of the PDF's composite fonts and the characters set in it: each
 /// character gets its own code (CID) with its glyph and advance (1/1000 em).
@@ -813,8 +857,8 @@ fn glyph_path(
     text: &str,
     pos: DVec2,
     size: f64,
-    anchor: Anchor,
-    angle: f64,
+    (anchor, angle): (Anchor, f64),
+    style: crate::TextStyle,
     page_h: f64,
 ) -> String {
     use skrifa::MetadataProvider;
@@ -826,8 +870,10 @@ fn glyph_path(
     let metrics: Vec<_> = fonts.iter().map(|f| f.glyph_metrics(em, location)).collect();
     let outlines: Vec<_> = fonts.iter().map(|f| f.outline_glyphs()).collect();
     let glyphs: Vec<(usize, skrifa::GlyphId)> = text.chars().map(|c| pick_glyph(&charmaps, c)).collect();
+    let wide = style.width();
+    let slant = style.slant().tan();
     let advance =
-        |(f, g): (usize, skrifa::GlyphId)| metrics.get(f).and_then(|m| m.advance_width(g)).unwrap_or(0.0) as f64;
+        |(f, g): (usize, skrifa::GlyphId)| metrics.get(f).and_then(|m| m.advance_width(g)).unwrap_or(0.0) as f64 * wide;
     let width: f64 = glyphs.iter().map(|g| advance(*g)).sum();
     let (base, frac) = anchor_offsets(anchor);
     let along = DVec2::new(angle.cos(), angle.sin());
@@ -838,7 +884,8 @@ fn glyph_path(
     for (f, g) in glyphs {
         if let Some(glyph) = outlines.get(f).and_then(|o| o.get(g)) {
             let at = |gx: f32, gy: f32| {
-                let p = origin + along * (x + gx as f64) + up * gy as f64;
+                let (gx, gy) = (gx as f64, gy as f64);
+                let p = origin + along * (x + gx * wide + gy * slant) + up * gy;
                 DVec2::new(p.x, page_h - p.y)
             };
             let mut pen = GlyphPen { d: &mut d, at: &at };
@@ -891,14 +938,15 @@ fn layout_on_paper(
             }
             Prim::Fill { pts, .. } => pts.iter().for_each(|p| grow(*p * k, DVec2::ZERO)),
             // Text runs off its anchor: a generous box (any rotation).
-            Prim::Text { pos, text, size, anchor, angle, .. } => {
+            Prim::Text { pos, text, size, anchor, angle, style, .. } => {
                 // Ideographs and other wide characters take a full em.
                 let ems: f64 = text.chars().map(|c| if c >= '\u{1100}' { 1.0 } else { 0.6 }).sum();
-                let width = ems * size;
+                let width = ems * size * style.width();
                 let pos = *pos * k;
                 grow(pos, DVec2::splat(width.max(*size)));
-                if let Some(width) =
-                    unicode.as_mut().and_then(|font| font.needs_embedding(text).then(|| font.encode(text).1 * size))
+                if let Some(width) = unicode
+                    .as_mut()
+                    .and_then(|font| font.needs_embedding(text).then(|| font.encode(text).1 * size * style.width()))
                 {
                     let (base, frac) = anchor_offsets(*anchor);
                     let (sin, cos) = angle.sin_cos();

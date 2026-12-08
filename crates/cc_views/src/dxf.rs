@@ -509,7 +509,7 @@ fn entity(w: &mut Writer, prim: &Prim, layer: &str, unit: f64, paper: f64, dash_
                 w.point(11, corners[(i + 1) % 4]);
             }
         }
-        Prim::Text { pos, text, size, anchor, angle, color, .. } => {
+        Prim::Text { pos, text, size, anchor, angle, color, style, .. } => {
             let value = text_value(text);
             let p = at(*pos);
             if value.trim().is_empty() || !p.is_finite() || !(size.is_finite() && *size > 0.0) {
@@ -532,6 +532,13 @@ fn entity(w: &mut Writer, prim: &Prim, layer: &str, unit: f64, paper: f64, dash_
             if angle.abs() > 1e-9 {
                 w.pair(50, num(angle));
             }
+            // The letters' width and slant (DXF text has no bold).
+            if (style.width() - 1.0).abs() > 1e-9 {
+                w.pair(41, num(style.width()));
+            }
+            if style.italic {
+                w.pair(51, num(style.slant().to_degrees()));
+            }
             w.pair(72, h);
             w.point(11, p);
             w.pair(73, v);
@@ -552,6 +559,24 @@ mod tests {
     }
 
     #[test]
+    fn condensed_italic_text_keeps_its_width_and_slant() {
+        // The group codes of the drawing's TEXT entity.
+        let text_codes = |d: &Drawing2D| -> Vec<(u16, String)> {
+            let p = pairs(&to_dxf(d, DxfScale::model(50), &|p| default_layer(p).into()));
+            let start = p.iter().position(|(c, v)| *c == 0 && v == "TEXT").unwrap() + 1;
+            p[start..].iter().take_while(|(c, _)| *c != 0).cloned().collect()
+        };
+        let mut d = Drawing2D::default();
+        let style = crate::TextStyle { bold: true, italic: true, width_factor: 0.8 };
+        d.styled_text(DVec2::ZERO, "NOTE", 2.5, (Anchor::LeftBottom, 0.0), None, None, style);
+        let p = text_codes(&d);
+        assert!(p.contains(&(41, "0.8".into())) && p.contains(&(51, "12".into())), "{p:?}");
+        let mut plain = Drawing2D::default();
+        plain.text_at(DVec2::ZERO, "NOTE", 2.5, Anchor::LeftBottom, 0.0);
+        assert!(!text_codes(&plain).iter().any(|(c, _)| *c == 41 || *c == 51), "regular text writes neither");
+    }
+
+    #[test]
     fn drawings_become_lines_solids_and_texts_on_their_layers() {
         let mut d = Drawing2D::default();
         let line = |a: DVec2, b: DVec2, style| Prim::Line { a, b, style, element: None, pen: None };
@@ -569,6 +594,7 @@ mod tests {
             angle: std::f64::consts::FRAC_PI_2,
             element: None,
             color: None,
+            style: crate::TextStyle::default(),
         });
         let dxf = to_dxf(&d, DxfScale::model(50), &|p| match p {
             Prim::Fill { .. } => "Wall".into(),
@@ -667,6 +693,7 @@ mod tests {
                 angle: 0.0,
                 element: None,
                 color: None,
+                style: crate::TextStyle::default(),
             }],
             lines: vec![
                 run(square, true, LineStyle::Projection),
