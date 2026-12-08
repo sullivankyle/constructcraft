@@ -749,7 +749,9 @@ fn sheet_label(p: &Project, sheet: ViewId) -> String {
 
 /// Place a view on a sheet at `center` (paper millimeters; default left of
 /// center). A view can be on only one sheet; sheets cannot be placed. With
-/// `move_from_sheet`, a view already on another sheet is moved here.
+/// `move_from_sheet`, a view already on another sheet is moved here, and a
+/// view already on this sheet is moved to `center` when given (keeping its place in
+/// the sheet's order, so its drawing number).
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SheetPlaceView {
@@ -759,7 +761,8 @@ pub struct SheetPlaceView {
     #[serde(default)]
     pub center: Option<Point>,
     /// Move the view here when it is already on another sheet (one undo
-    /// step), instead of refusing.
+    /// step), or to `center` (when given) if it is already on this one,
+    /// instead of refusing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub move_from_sheet: bool,
 }
@@ -776,11 +779,26 @@ impl Command for SheetPlaceView {
         }
         let from = sheet_of(p, view);
         if let Some(from) = from
-            && (from == sheet_id || !self.move_from_sheet)
+            && !self.move_from_sheet
         {
             return Err(EngineError::rejected(t!("msg-view-already-placed", "sheet" => sheet_label(p, from))));
         }
         let center = self.center.map(point).transpose()?;
+        if from == Some(sheet_id) {
+            // Already here: move it on the sheet.
+            let Some(center) = center else {
+                return Err(EngineError::rejected(t!("msg-view-already-placed", "sheet" => sheet_label(p, sheet_id))));
+            };
+            edit(s, t!("tx-move-viewport"), |e| {
+                if let Some(ViewKind::Sheet { viewports, .. }) = e.view_mut(sheet_id).map(|v| &mut v.kind)
+                    && let Some(vp) = viewports.iter_mut().find(|vp| vp.view == view)
+                {
+                    vp.center = center;
+                }
+                Ok(())
+            })?;
+            return Ok(view_out(s, sheet_id));
+        }
         let paper = p.view(sheet_id).and_then(|v| v.paper_mm()).unwrap_or(glam::DVec2::new(420.0, 297.0));
         edit(s, t!("tx-place-view"), |e| {
             if let Some(ViewKind::Sheet { viewports, .. }) = from.and_then(|f| e.view_mut(f)).map(|v| &mut v.kind) {
