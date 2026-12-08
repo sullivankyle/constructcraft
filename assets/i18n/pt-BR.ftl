@@ -3919,7 +3919,9 @@ category-section-mark = Marcas de corte
 category-elevation-mark = Marcas de elevação
 category-callout-mark = Chamadas de detalhe
 tx-create-view-mark-type = Criar tipo de marca de vista
+tx-create-level-head-type = Criar tipo de cabeça de nível
 tx-move-mark = Mover marca de elevação
+tpl-level-head = Cabeça de nível
 tpl-mark-section = Marca de corte
 tpl-mark-elevation = Marca de elevação
 

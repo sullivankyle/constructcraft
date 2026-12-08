@@ -3,8 +3,13 @@
 //! the line's ends. Each view keeps its own [`LevelHead`] per level in
 //! [`crate::View::level_heads`]; a level with none is drawn as by default,
 //! with its head at the end (the right) of its line.
+//!
+//! How the heads look is a level head type's (`TypeData::LevelHead`,
+//! [`LevelHeadStyle`]: symbol, sizes, sign, layout): the view's own
+//! ([`crate::View::level_head_type`]), else the project's first, else the
+//! default style, the triangle levels have always drawn.
 
-use crate::{LevelId, View, ViewKind};
+use crate::{ElementType, ElementTypeId, LevelId, TypeData, View, ViewKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -127,10 +132,150 @@ pub fn repair_view_level_heads(view: &mut View, levels: &BTreeSet<LevelId>) -> u
     n
 }
 
+/// Smallest and largest symbol and text size of a level head type, paper millimeters.
+pub const MIN_SIZE: f64 = 0.5;
+pub const MAX_SIZE: f64 = 50.0;
+
+/// The symbol at the end of a level's line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum LevelSymbol {
+    /// A triangle pointing down to the line, what levels have always drawn.
+    #[default]
+    Triangle,
+    /// A circle on the line with two opposite quarters filled.
+    Target,
+    /// A circle on the line.
+    Circle,
+    /// The texts alone.
+    None,
+    /// A detail component's 2D pieces drawn at paper size (a component
+    /// meter is a paper millimeter times 1000), centered on the line's end;
+    /// its texts' `{Name}` and `{Elevation}` are the level's.
+    Component(ElementTypeId),
+}
+
+/// Where a level head writes the level's name and elevation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum LevelHeadLayout {
+    /// The name above the line and the elevation below it.
+    #[default]
+    Across,
+    /// The name over the elevation, both above the line.
+    Above,
+}
+
+/// How a level head type draws the heads of levels in elevations and
+/// sections. Sizes are paper millimeters.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LevelHeadStyle {
+    pub symbol: LevelSymbol,
+    /// The symbol's height (a circle's diameter).
+    pub symbol_size: f64,
+    pub name_size: f64,
+    pub elevation_size: f64,
+    /// Write `+` before elevations above zero (`-` stays on those below).
+    pub show_sign: bool,
+    pub layout: LevelHeadLayout,
+}
+
+impl Default for LevelHeadStyle {
+    /// The heads levels have always drawn.
+    fn default() -> Self {
+        Self {
+            symbol: LevelSymbol::Triangle,
+            symbol_size: 2.0,
+            name_size: 2.5,
+            elevation_size: 2.0,
+            show_sign: true,
+            layout: LevelHeadLayout::Across,
+        }
+    }
+}
+
+impl LevelHeadStyle {
+    /// Bring sizes within [`MIN_SIZE`]..=[`MAX_SIZE`] (the default's when
+    /// not finite); returns how many were fixed.
+    pub fn repair(&mut self) -> usize {
+        let base = Self::default();
+        let mut n = 0;
+        for (v, d) in [
+            (&mut self.symbol_size, base.symbol_size),
+            (&mut self.name_size, base.name_size),
+            (&mut self.elevation_size, base.elevation_size),
+        ] {
+            if !v.is_finite() {
+                *v = d;
+                n += 1;
+            } else if !(MIN_SIZE..=MAX_SIZE).contains(v) {
+                *v = v.clamp(MIN_SIZE, MAX_SIZE);
+                n += 1;
+            }
+        }
+        n
+    }
+}
+
+/// Whether `ty` is a level head type.
+pub fn is_level_head_type(ty: Option<&ElementType>) -> bool {
+    matches!(ty.map(|t| &t.data), Some(TypeData::LevelHead { .. }))
+}
+
+/// Drop a view's level head type when it is gone, not a level head type,
+/// or the view draws no levels; returns how many were fixed.
+pub fn repair_view_level_head_type(view: &mut View, types: &BTreeMap<ElementTypeId, ElementType>) -> usize {
+    match view.level_head_type {
+        Some(t) if !(shows_levels(&view.kind) && is_level_head_type(types.get(&t))) => {
+            view.level_head_type = None;
+            1
+        }
+        _ => 0,
+    }
+}
+
+impl crate::Project {
+    /// The level head types, in id order.
+    pub fn level_head_types(&self) -> impl Iterator<Item = &ElementType> {
+        self.types.values().filter(|t| matches!(t.data, TypeData::LevelHead { .. }))
+    }
+
+    /// The style `view` draws its level heads with: its own type, else the
+    /// project's first level head type, else the default style.
+    pub fn level_head_style(&self, view: &View) -> LevelHeadStyle {
+        let own = view.level_head_type.and_then(|id| self.element_type(id)).filter(|t| is_level_head_type(Some(t)));
+        match own.or_else(|| self.level_head_types().next()).map(|t| &t.data) {
+            Some(TypeData::LevelHead { style }) => *style,
+            _ => LevelHeadStyle::default(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{Direction, ViewId};
+
+    #[test]
+    fn styles_are_repaired_within_their_limits() {
+        let mut s =
+            LevelHeadStyle { symbol_size: f64::NAN, name_size: 0.0, elevation_size: 99.0, ..Default::default() };
+        assert_eq!(s.repair(), 3);
+        assert_eq!((s.symbol_size, s.name_size, s.elevation_size), (2.0, MIN_SIZE, MAX_SIZE));
+        assert_eq!(s.repair(), 0);
+    }
+
+    #[test]
+    fn a_view_drops_a_level_head_type_that_is_not_one() {
+        let mut v = View::new(ViewId(1), "South", 100, ViewKind::Elevation { direction: Direction::South });
+        let id = ElementTypeId(7);
+        let ty = |data| ElementType { id, name: "T".into(), data, info: Default::default(), uid: Default::default() };
+        v.level_head_type = Some(id);
+        let mut types = BTreeMap::from([(id, ty(TypeData::LevelHead { style: LevelHeadStyle::default() }))]);
+        assert_eq!(repair_view_level_head_type(&mut v, &types), 0);
+        types.insert(id, ty(TypeData::Room {}));
+        assert_eq!(repair_view_level_head_type(&mut v, &types), 1);
+        assert_eq!(v.level_head_type, None);
+    }
 
     #[test]
     fn repair_drops_missing_levels_and_bad_elbows() {

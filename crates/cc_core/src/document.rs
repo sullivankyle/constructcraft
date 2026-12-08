@@ -713,6 +713,7 @@ impl<'a> EditCtx<'a> {
                     || v.mark_type.is_some()
                     || !v.mark_offsets.is_empty()
                     || !v.level_heads.is_empty()
+                    || v.level_head_type.is_some()
             })
             .filter_map(|v| {
                 let mut new = v.clone();
@@ -730,6 +731,8 @@ impl<'a> EditCtx<'a> {
                 crate::view_mark::repair_view_marks(&mut new, &elevations, &p.types);
                 // Heads of deleted levels go.
                 crate::level_head::repair_view_level_heads(&mut new, &level_ids);
+                // Level head types deleted go.
+                crate::level_head::repair_view_level_head_type(&mut new, &p.types);
                 (new != *v).then_some((v.id, new))
             })
             .collect();

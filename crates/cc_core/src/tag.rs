@@ -488,12 +488,17 @@ pub fn repair_view_tags(
     n
 }
 
-/// The symbol a tag, grid or view mark type draws.
+/// The symbol a tag, grid, view mark or level head type draws (a level
+/// head's only as far as it is a component: other symbols read as none).
 pub fn symbol_of(data: &TypeData) -> Option<TagSymbol> {
     match data {
         TypeData::Tag { style, .. } => Some(style.symbol),
         TypeData::Grid { style, .. } => Some(style.symbol),
         TypeData::ViewMark { style, .. } => Some(style.symbol),
+        TypeData::LevelHead { style } => match style.symbol {
+            crate::level_head::LevelSymbol::Component(id) => Some(TagSymbol::Component(id)),
+            _ => Some(TagSymbol::None),
+        },
         _ => None,
     }
 }
@@ -515,6 +520,7 @@ pub fn reset_symbol(data: &mut TypeData) {
         TypeData::Tag { style, .. } => style.symbol = TagSymbol::None,
         TypeData::Grid { style, .. } => style.symbol = TagSymbol::Circle,
         TypeData::ViewMark { style, .. } => style.symbol = TagSymbol::Circle,
+        TypeData::LevelHead { style } => style.symbol = crate::level_head::LevelSymbol::Triangle,
         _ => {}
     }
 }

@@ -3919,7 +3919,9 @@ category-section-mark = 断面マーク
 category-elevation-mark = 立面マーク
 category-callout-mark = 詳細参照マーク
 tx-create-view-mark-type = ビューマークタイプを作成
+tx-create-level-head-type = レベルヘッドタイプを作成
 tx-move-mark = 立面マークを移動
+tpl-level-head = レベルヘッド
 tpl-mark-section = 断面マーク
 tpl-mark-elevation = 立面マーク
 

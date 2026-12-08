@@ -1,6 +1,7 @@
 //! The levels of an elevation or a section: a line across the drawing per
-//! level with a head (a triangle down to the line, the level's name above
-//! and its elevation below) at the ends the view asks for. The view's
+//! level with a head (a symbol, by default a triangle down to the line, the
+//! level's name above and its elevation below, as the view's level head
+//! type says) at the ends the view asks for. The view's
 //! graphics hide them by category ([`Category::Level`]) or one by one
 //! ([`cc_core::level_head::LevelHead::hidden`]) and give them the category's
 //! projection lines; [`Drawing2D::levels`] keeps where each was drawn, so
@@ -9,15 +10,13 @@
 use crate::projected::Frame;
 use crate::{Anchor, Drawing2D, LineStyle, Pen, format};
 use crate::{LevelHandle, LevelHeadHandle};
+use cc_core::level_head::{LevelHeadLayout, LevelHeadStyle, LevelSymbol};
 use cc_core::{Category, Project, View};
 use glam::{DVec2, DVec3};
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-/// Height of a level's name on paper, millimeters.
-const NAME_MM: f64 = 2.5;
-/// Height of a level's elevation on paper, millimeters.
-const ELEVATION_MM: f64 = 2.0;
-/// Half the width and the height of the head's triangle, paper millimeters.
-const SYMBOL_MM: (f64, f64) = (1.5, 2.0);
+/// Sides of the polygon a circle symbol is drawn as.
+const CIRCLE_STEPS: u32 = 32;
 /// How far the line runs past the drawing on each side, paper millimeters.
 const OVERRUN_MM: f64 = 15.0;
 /// The run of an elbow's leader along the line, paper millimeters.
@@ -72,6 +71,7 @@ pub fn draw(d: &mut Drawing2D, project: &Project, view: &View, frame: &Frame) {
         (None, true) => Some(crate::drawing::halftone([0, 0, 0])),
         (c, false) => c,
     };
+    let style = project.level_head_style(view);
     for level in &project.levels {
         let head = view.level_heads.get(&level.id).copied().unwrap_or_default();
         if head.hidden {
@@ -92,22 +92,27 @@ pub fn draw(d: &mut Drawing2D, project: &Project, view: &View, frame: &Frame) {
             if !shown {
                 continue;
             }
-            let texts = (level.name.as_str(), format::elevation(level.elevation));
-            handle.heads.push(draw_head(d, (tip, out, elbow), texts, (pen, ink), (start, mm)));
+            let texts = (level.name.as_str(), elevation_text(&style, level.elevation));
+            let at = (tip, out, elbow);
+            handle.heads.push(draw_head(d, project, &style, at, texts, (pen, ink), (start, view.scale)));
         }
         d.levels.push(handle);
     }
 }
 
 /// One head at the end `tip` of a level's line, outward along `out` (±1 in
-/// x), moved `elbow` meters up from the line with a leader back to it.
+/// x), moved `elbow` meters up from the line with a leader back to it,
+/// drawn as `style` says.
 fn draw_head(
     d: &mut Drawing2D,
+    p: &Project,
+    style: &LevelHeadStyle,
     (tip, out, elbow): (DVec2, f64, f64),
     (name, elevation): (&str, String),
     (pen, ink): (Option<Pen>, Option<[u8; 3]>),
-    (start, mm): (bool, f64),
+    (start, scale): (bool, u32),
 ) -> LevelHeadHandle {
+    let mm = mm(scale);
     let elbow = Some(elbow).filter(|e| e.is_finite()).unwrap_or(0.0);
     let mut point = tip;
     if elbow != 0.0 {
@@ -122,24 +127,81 @@ fn draw_head(
         d.polyline_pen(&pts, false, LineStyle::Annotation, pen, None);
         point = pts[3];
     }
-    let (w, h) = (SYMBOL_MM.0 * mm, SYMBOL_MM.1 * mm);
-    let triangle = [point, point + DVec2::new(w, h), point + DVec2::new(-w, h)];
-    d.polyline_pen(&triangle, true, LineStyle::Annotation, pen, None);
+    let size = style.symbol_size * mm;
+    // How far the symbol reaches out from the point along the line, and below it.
+    let (reach, below) = match style.symbol {
+        LevelSymbol::Triangle => {
+            let w = 0.75 * size;
+            d.polyline_pen(
+                &[point, point + DVec2::new(w, size), point + DVec2::new(-w, size)],
+                true,
+                LineStyle::Annotation,
+                pen,
+                None,
+            );
+            (w, 0.0)
+        }
+        LevelSymbol::Target | LevelSymbol::Circle => {
+            let r = size / 2.0;
+            let at = |a: f64| point + DVec2::from_angle(a) * r;
+            let circle: Vec<DVec2> =
+                (0..CIRCLE_STEPS).map(|i| at(TAU * f64::from(i) / f64::from(CIRCLE_STEPS))).collect();
+            d.polyline_pen(&circle, true, LineStyle::Annotation, pen, None);
+            if style.symbol == LevelSymbol::Target {
+                // The quarter up and out, and the one opposite it.
+                let first = if out > 0.0 { 0.0 } else { FRAC_PI_2 };
+                let [r_, g, b] = ink.unwrap_or([0, 0, 0]);
+                for a0 in [first, first + PI] {
+                    let mut fan = vec![point];
+                    fan.extend((0..=8).map(|i| at(a0 + FRAC_PI_2 * f64::from(i) / 8.0)));
+                    d.fill(fan, [r_, g, b, 255], None);
+                }
+            }
+            (r, r)
+        }
+        LevelSymbol::None => (0.0, 0.0),
+        LevelSymbol::Component(type_id) => {
+            let elevation = elevation.clone();
+            let fill = |text: &str| {
+                crate::tag::fill_fields(text, &|key| match key {
+                    "Name" => Some(name.to_string()),
+                    "Elevation" => Some(elevation.clone()),
+                    _ => None,
+                })
+            };
+            crate::tag::draw_symbol_component(d, p, type_id, (point, 0.0, scale), None, &fill);
+            (size / 2.0, size / 2.0)
+        }
+    };
     let anchor = if start { Anchor::RightBottom } else { Anchor::LeftBottom };
-    let gap = out * (w + 1.5 * mm);
-    let name_at = point + DVec2::new(gap, 1.2 * mm);
-    let elevation_at = point + DVec2::new(gap, -1.8 * mm - ELEVATION_MM * mm);
-    d.colored_text(name_at, name, NAME_MM, (anchor, 0.0), None, ink);
-    d.colored_text(elevation_at, elevation.clone(), ELEVATION_MM, (anchor, 0.0), None, ink);
+    let gap = out * (reach + 1.5 * mm);
+    let (name_mm, elevation_mm) = (style.name_size, style.elevation_size);
+    let (name_at, elevation_at) = match style.layout {
+        LevelHeadLayout::Across => {
+            (point + DVec2::new(gap, 1.2 * mm), point + DVec2::new(gap, -1.8 * mm - elevation_mm * mm))
+        }
+        LevelHeadLayout::Above => {
+            let low = point + DVec2::new(gap, 1.2 * mm);
+            (low + DVec2::new(0.0, (elevation_mm + 0.8) * mm), low)
+        }
+    };
+    d.colored_text(name_at, name, name_mm, (anchor, 0.0), None, ink);
+    d.colored_text(elevation_at, elevation.clone(), elevation_mm, (anchor, 0.0), None, ink);
     // The box the head takes on paper: symbol and texts.
-    let chars = name.chars().count().max(elevation.chars().count()) as f64;
-    let width = w + 1.5 * mm + chars * NAME_MM * 0.6 * mm;
-    let (lo_y, hi_y) = (elevation_at.y - 0.5 * mm, name_at.y + NAME_MM * mm);
+    let width = |text: &str, size: f64| text.chars().count() as f64 * size * 0.6 * mm;
+    let width = reach + 1.5 * mm + width(name, name_mm).max(width(&elevation, elevation_mm));
+    let lo_y = (elevation_at.y - 0.5 * mm).min(point.y - below);
+    let hi_y = (name_at.y + name_mm * mm).max(point.y + size);
     let far = point.x + out * width;
-    let (lo_x, hi_x) = ((point.x - out * w).min(far), (point.x - out * w).max(far));
+    let (lo_x, hi_x) = ((point.x - out * reach).min(far), (point.x - out * reach).max(far));
     let lo = DVec2::new(lo_x, lo_y);
     let hi = DVec2::new(hi_x, hi_y);
     LevelHeadHandle { start, tip, point, center: (lo + hi) / 2.0, half: (hi - lo) / 2.0, elbow }
+}
+
+/// A level's elevation as `style` writes it: with `+` above zero, or without.
+fn elevation_text(style: &LevelHeadStyle, value: f64) -> String {
+    if style.show_sign || value < 0.0 { format::elevation(value) } else { format::meters(value) }
 }
 
 #[cfg(test)]

@@ -492,6 +492,11 @@ pub enum TypeData {
         #[serde(default)]
         style: crate::view_mark::MarkStyle,
     },
+    /// Heads of levels in elevations and sections, drawn as `style` says.
+    LevelHead {
+        #[serde(default)]
+        style: crate::level_head::LevelHeadStyle,
+    },
     LevelMark {
         text_size: f64,
         #[serde(default)]
@@ -784,6 +789,7 @@ impl TypeData {
             | TypeData::BarTag { .. }
             | TypeData::Tag { .. }
             | TypeData::ViewMark { .. }
+            | TypeData::LevelHead { .. }
             | TypeData::CadImport {}
             | TypeData::DetailLine {}
             | TypeData::FilledRegion { .. }
@@ -868,6 +874,7 @@ impl TypeData {
             | TypeData::BarTag { .. }
             | TypeData::Tag { .. }
             | TypeData::ViewMark { .. }
+            | TypeData::LevelHead { .. }
             | TypeData::CadImport {}
             | TypeData::DetailLine {}
             | TypeData::FilledRegion { .. }
@@ -1099,6 +1106,7 @@ impl ElementType {
             TypeData::BarTag { .. } => Category::BarTag,
             TypeData::Tag { .. } => Category::Tag,
             TypeData::ViewMark { .. } => Category::ViewMark,
+            TypeData::LevelHead { .. } => Category::Level,
             TypeData::Pile { .. } => Category::Pile,
             TypeData::Column { .. } => Category::Column,
             TypeData::Beam { .. } => Category::Beam,
@@ -1297,6 +1305,7 @@ impl ElementType {
             | TypeData::BarTag { .. }
             | TypeData::Tag { .. }
             | TypeData::ViewMark { .. }
+            | TypeData::LevelHead { .. }
             | TypeData::CadImport {}
             | TypeData::DetailLine {}
             | TypeData::FilledRegion { .. }
