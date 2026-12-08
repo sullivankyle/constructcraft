@@ -27,7 +27,8 @@ use std::path::Path;
 /// 43: a dimension's `text_offset` (its dragged text), which older builds would drop.
 /// 44: the project's `keynotes` table and a legend's `keynotes` flag, which older builds would drop.
 /// 45: a tag placement's `shown` (an element tagged with the Tag tool), which older builds would drop.
-pub const FORMAT_VERSION: u32 = 45;
+/// 46: a detail line's `start_symbol` and `end_symbol`, which older builds would drop.
+pub const FORMAT_VERSION: u32 = 46;
 
 /// Largest project file read, bytes (pictures and textures are kept in it).
 pub const MAX_FILE_BYTES: u64 = 1 << 30;

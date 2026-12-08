@@ -284,3 +284,30 @@ fn detail_line_fillet_rounds_a_corner() {
     let same = json!({"a": made[0], "pick_a": [1, 0], "b": made[0], "pick_b": [2, 0], "radius": 1.0});
     assert_eq!(fails(&mut s, "detail_line_fillet", same), ErrorCode::InvalidArguments);
 }
+
+#[test]
+fn a_line_with_an_end_arrow_exports_an_arrowhead() {
+    let mut s = Session::default();
+    let view = run(&mut s, "view_create", json!({"kind": "drafting"}))["id"].as_u64().unwrap();
+    let svg_polygons = |s: &mut Session| {
+        let path = std::env::temp_dir().join(format!("ccad-detail-arrow-{}.svg", std::process::id()));
+        run(s, "view_export", json!({"view": view, "path": path}));
+        let svg = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        svg.matches("<polygon").count()
+    };
+    let line = json!({"kind": "line", "start": [0.0, 0.0], "end": [2.0, 0.0]});
+    let plain = ids(&run(&mut s, "detail_line_create", json!({"view": view, "curves": [line]})))[0];
+    let without = svg_polygons(&mut s);
+    let arrowed =
+        ids(&run(&mut s, "detail_line_create", json!({"view": view, "curves": [line], "end_symbol": "Arrow"})))[0];
+    assert_eq!(run(&mut s, "element_get", json!({"id": arrowed}))["params"]["end_symbol"], "Arrow");
+    assert_eq!(svg_polygons(&mut s), without + 1, "one filled arrowhead");
+    // element_set puts one on the first line's start too.
+    run(&mut s, "element_set", json!({"id": plain, "params": {"start_symbol": "Arrow"}}));
+    assert_eq!(svg_polygons(&mut s), without + 2);
+    assert_eq!(
+        fails(&mut s, "detail_line_create", json!({"view": view, "curves": [line], "end_symbol": "Banner"})),
+        ErrorCode::InvalidArguments
+    );
+}

@@ -2626,8 +2626,10 @@ No parameters.
 |---|---|---|---|
 | `curves` | [JSON, …] | required | The curves to draw, as for sketches (`line`, `arc`, `circle`, `ellipse`, `rectangle`, `polygon`). |
 | `view` | id or name | required | View id or name. |
+| `end_symbol` | string | optional | The same at each curve's end. |
 | `offset` | number | optional | How far the lines lie from the curves given, meters: to the left of an open chain, outside a closed one, negative the other way (default 0). |
 | `radius` | number | optional | Radius in meters of the arcs that round the corners between joined straight lines (default 0: sharp corners). |
+| `start_symbol` | string | optional | A symbol at each curve's start, at paper size: `Arrow`, `OpenArrow`, `Triangle`, `Dot`, `Circle`, `Square`, `FilledSquare`, `Tick` or `None` (the default). Closed curves have no ends to mark. |
 | `style` | string | optional | Line style: thin (default), medium, wide, hidden, dashed, center or dotted, or the name of one of the project's line styles (`line_styles_list`). |
 
 ### `detail_line_fillet`

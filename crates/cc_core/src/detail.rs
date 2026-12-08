@@ -19,7 +19,7 @@
 //! and repair resets it.
 
 use crate::sketch::SketchCurve;
-use crate::{LinePattern, LineStyleId, ViewId};
+use crate::{LeaderSymbol, LinePattern, LineStyleId, ViewId};
 use glam::DVec2;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -34,9 +34,29 @@ pub struct DetailLine {
     /// How the line is drawn.
     #[serde(default)]
     pub style: LineStyleRef,
+    /// A symbol (arrow, dot, tick…) at the curve's start, at paper size;
+    /// `None` (the default): none. Closed curves have no ends to mark.
+    #[serde(default = "no_symbol", skip_serializing_if = "is_no_symbol")]
+    pub start_symbol: LeaderSymbol,
+    /// The same at the curve's end.
+    #[serde(default = "no_symbol", skip_serializing_if = "is_no_symbol")]
+    pub end_symbol: LeaderSymbol,
+}
+
+fn no_symbol() -> LeaderSymbol {
+    LeaderSymbol::None
+}
+
+fn is_no_symbol(s: &LeaderSymbol) -> bool {
+    *s == LeaderSymbol::None
 }
 
 impl DetailLine {
+    /// A line of `curve` in `view` drawn in `style`, with no end symbols.
+    pub fn new(view: ViewId, curve: SketchCurve, style: LineStyleRef) -> Self {
+        Self { view, curve, style, start_symbol: LeaderSymbol::None, end_symbol: LeaderSymbol::None }
+    }
+
     /// Finite numbers and a size (see [`SketchCurve::is_valid`]), within bounds.
     pub fn is_valid(&self) -> bool {
         self.curve.is_valid() && within(&self.curve)
@@ -296,11 +316,8 @@ mod tests {
         for s in DetailStyle::ALL {
             assert_eq!(DetailStyle::from_code(s.code()), Some(s));
         }
-        let line = |b: DVec2| DetailLine {
-            view: ViewId(1),
-            curve: SketchCurve::Line { a: DVec2::ZERO, b },
-            style: LineStyleRef::default(),
-        };
+        let line =
+            |b: DVec2| DetailLine::new(ViewId(1), SketchCurve::Line { a: DVec2::ZERO, b }, LineStyleRef::default());
         assert!(line(DVec2::X).is_valid());
         assert!(!line(DVec2::ZERO).is_valid());
         assert!(!line(DVec2::new(f64::NAN, 0.0)).is_valid());
