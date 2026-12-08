@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A weld symbols plugin (`plugins/weld_symbols`): `weld_symbols__weld_symbol_create` draws a welding symbol in a 2D view as a detail component, with its leader and arrow, a fillet, square, V-groove or bevel weld on the arrow side, the other side or both with their sizes, all-around, field weld and a tail with text, at the view's scale. Load it with `--plugins plugins` or from the Plugins tab.
 - Python scripts and plugins. `ccad python <file>` runs a Python script over the session, as `ccad lua` does, with the `ccad` module (`ccad.run` with a dict or keyword arguments, `ccad.try_run`, `ccad.commands`, `ccad.describe`, `ccad.json`, `ccad.args`), and a plugin whose `main` is a `.py` file registers commands and event handlers with `ccad.command` and `ccad.on` (also decorators), with settings, translations, buttons and `ccad.data` as Lua plugins have. The interpreter (RustPython) is built in and has no access to files, the network or other programs; Python code may import `math`, `cmath`, `itertools` and the plugin's own modules, and each run has a time limit. `ccad.file`, external programs, the network and catalogs stay Lua's only for now.
 
 ## [0.16.0] - 2026-12-02

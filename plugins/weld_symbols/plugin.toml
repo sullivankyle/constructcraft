@@ -1,0 +1,13 @@
+# Welding symbols as detail components (see main.lua).
+id = "weld_symbols"
+name = "Weld symbols"
+version = "0.1.0"
+api = 2
+description = "Welding symbols for steel details: a reference line with its leader and arrow, fillet and groove symbols on the arrow side and the other side, sizes, all-around, field weld and a tail."
+authors = ["ConstructCraft contributors"]
+license = "GPL-3.0-or-later"
+
+[[buttons]]
+command = "weld_symbol_create"
+label = "Weld symbol"
+panel = "Weld symbols"
