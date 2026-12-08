@@ -2947,6 +2947,7 @@ prop-dim-prefix = Prefijo
 prop-dim-suffix = Sufijo
 prop-dim-text-above = Texto encima
 prop-dim-text-below = Texto debajo
+prop-dim-text-replace = Reemplazar con texto
 prop-dim-opaque-text = Fondo del texto opaco
 
 # Detail components

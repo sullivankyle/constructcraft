@@ -24,7 +24,8 @@ use std::path::Path;
 /// 40: slanted walls (`Wall::cross_section`, `slant_angle`), which older builds would drop.
 /// 41: a group's `source` (the group it was placed as a copy of), which older builds would drop.
 /// 42: a dimension's own `text` (prefix, suffix, above, below), which older builds would drop.
-pub const FORMAT_VERSION: u32 = 42;
+/// 43: a dimension's `text.replace` (text shown in place of its value), which older builds would drop.
+pub const FORMAT_VERSION: u32 = 43;
 
 /// Largest project file read, bytes (pictures and textures are kept in it).
 pub const MAX_FILE_BYTES: u64 = 1 << 30;

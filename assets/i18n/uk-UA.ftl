@@ -2948,6 +2948,7 @@ prop-dim-prefix = Префікс
 prop-dim-suffix = Суфікс
 prop-dim-text-above = Текст зверху
 prop-dim-text-below = Текст знизу
+prop-dim-text-replace = Замінити текстом
 prop-dim-opaque-text = Непрозоре тло тексту
 
 # Detail components
