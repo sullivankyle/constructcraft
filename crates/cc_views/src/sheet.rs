@@ -10,6 +10,7 @@ use crate::{Drawing2D, LineStyle, Prim};
 use cc_core::title_block::{SheetPieces, TextAnchor};
 use cc_core::{Project, TypeData, View, ViewId, ViewKind};
 use glam::DVec2;
+use std::f64::consts::TAU;
 use std::rc::Rc;
 
 /// The margin of the standard title block's border, millimeters.
@@ -86,15 +87,60 @@ pub fn compose(
         if matches!(view.kind, ViewKind::Schedule { .. }) {
             continue;
         }
-        // Viewport title: name, scale (not for 3D views) and an underline.
-        let title = vp.center + DVec2::new(-half.x, -half.y - 7.0);
-        d.text(title, &view.name, 3.0);
-        if !matches!(view.kind, ViewKind::ThreeD { .. }) {
-            d.text(title - DVec2::new(0.0, 4.0), crate::format::scale_with(&project.units, view.scale), 2.2);
+        if vp.hide_title {
+            continue;
         }
-        d.line(title + DVec2::new(0.0, -0.8), title + DVec2::new(half.x.min(60.0), -0.8), LineStyle::Cut, None);
+        let number = viewport_number(vp, index);
+        draw_viewport_title(&mut d, project, vp, view, &number, vp.center + DVec2::new(-half.x, -half.y), half.x);
     }
     Some(Sheet { paper, drawing: d, viewports: placed })
+}
+
+/// The number a viewport writes in its bubble and its view's marks: its
+/// own, else its place on the sheet (`index` from 0).
+pub fn viewport_number(vp: &cc_core::Viewport, index: usize) -> String {
+    if vp.number.is_empty() { (index + 1).to_string() } else { vp.number.clone() }
+}
+
+/// Sides of the polygon a title's bubble is drawn as.
+const BUBBLE_STEPS: u32 = 32;
+
+/// The title of viewport `vp` (of `view`) under its bottom-left corner
+/// `corner`, `half_width` being half the viewport's width: as its viewport
+/// title type says, by default the view's name, its scale (not for 3D
+/// views) under it and an underline; with a bubble, the drawing's
+/// `number` in a circle left of them.
+fn draw_viewport_title(
+    d: &mut Drawing2D,
+    project: &Project,
+    vp: &cc_core::Viewport,
+    view: &View,
+    number: &str,
+    corner: DVec2,
+    half_width: f64,
+) {
+    let style = project.viewport_title_style(vp);
+    // The name's baseline, 7 mm under the viewport as titles always were.
+    let mut title = corner - DVec2::new(0.0, 7.0);
+    if style.bubble {
+        let r = style.bubble_size / 2.0;
+        // The bubble's middle on the underline.
+        let c = DVec2::new(title.x + r, title.y - 0.8);
+        let pts: Vec<DVec2> = (0..BUBBLE_STEPS)
+            .map(|i| c + DVec2::from_angle(TAU * f64::from(i) / f64::from(BUBBLE_STEPS)) * r)
+            .collect();
+        d.polyline(&pts, true, LineStyle::Cut, None);
+        d.text_at(c, number, style.number_size, Anchor::Center, 0.0);
+        title.x += style.bubble_size + 2.0;
+    }
+    d.text(title, &view.name, style.name_size);
+    if style.show_scale && !matches!(view.kind, ViewKind::ThreeD { .. }) {
+        let scale = crate::format::scale_with(&project.units, view.scale);
+        d.text(title - DVec2::new(0.0, 1.8 + style.scale_size), scale, style.scale_size);
+    }
+    if style.underline {
+        d.line(title + DVec2::new(0.0, -0.8), title + DVec2::new(half_width.min(60.0), -0.8), LineStyle::Cut, None);
+    }
 }
 
 /// The drawing of a title block's resolved pieces (paper millimeters),
@@ -245,7 +291,7 @@ mod tests {
             let mut sheet = p.views.values().find(|v| matches!(v.kind, ViewKind::Sheet { .. })).unwrap().clone();
             if let ViewKind::Sheet { viewports, title_block, .. } = &mut sheet.kind {
                 *title_block = None;
-                *viewports = vec![Viewport { view: plan.id, center: DVec2::new(200.0, 150.0) }];
+                *viewports = vec![Viewport::new(plan.id, DVec2::new(200.0, 150.0))];
             }
             let s = compose(&p, &sheet, &env(), |_| Some(Rc::new(Drawing2D::default()))).unwrap();
             let texts: Vec<&str> = s

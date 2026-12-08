@@ -3915,12 +3915,16 @@ tpl-tag-pipe = Etichetta tubazione
 tpl-tag-conduit = Etichetta tubo protettivo
 tpl-tag-cable-tray = Etichetta passerella portacavi
 category-view-mark = Simboli di vista
+category-viewport-title = Titoli delle finestre
 category-section-mark = Simboli di sezione
 category-elevation-mark = Simboli di prospetto
 category-callout-mark = Richiami di dettaglio
 tx-create-view-mark-type = Crea tipo di simbolo di vista
+tx-create-viewport-title-type = Crea tipo di titolo della finestra
+tx-set-viewport = Modifica finestra
 tx-move-mark = Sposta simbolo di prospetto
 tpl-mark-section = Simbolo di sezione
+tpl-viewport-title = Titolo della finestra
 tpl-mark-elevation = Simbolo di prospetto
 
 ## Editable tags: interface

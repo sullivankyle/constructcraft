@@ -3915,12 +3915,16 @@ tpl-tag-pipe = 管道標記
 tpl-tag-conduit = 導線管標記
 tpl-tag-cable-tray = 電纜橋架標記
 category-view-mark = 視圖標記
+category-viewport-title = 視埠標題
 category-section-mark = 剖面標記
 category-elevation-mark = 立面標記
 category-callout-mark = 詳圖索引標記
 tx-create-view-mark-type = 建立視圖標記類型
+tx-create-viewport-title-type = 建立視埠標題類型
+tx-set-viewport = 變更視埠
 tx-move-mark = 移動立面標記
 tpl-mark-section = 剖面標記
+tpl-viewport-title = 視埠標題
 tpl-mark-elevation = 立面標記
 
 ## Editable tags: interface
