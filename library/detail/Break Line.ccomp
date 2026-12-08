@@ -1,0 +1,80 @@
+(
+  format_version: 1,
+  generator: "ConstructCraft 0.16.0",
+  component: "Break Line",
+  def: (
+    kind: Detail,
+    params: [
+      (
+        name: "Length",
+        value: 1.0,
+        kind: Length,
+        instance: true,
+      ),
+      (
+        name: "Zig",
+        value: 0.1,
+        kind: Length,
+        instance: true,
+      ),
+    ],
+    items: [],
+    sheet: [
+      (
+        name: "Line",
+        shape: Stroke(
+          points: [
+            (
+              u: "-Length/2",
+              v: "0",
+            ),
+            (
+              u: "-Zig/2",
+              v: "0",
+            ),
+            (
+              u: "-Zig/4",
+              v: "Zig/2",
+            ),
+            (
+              u: "Zig/4",
+              v: "-Zig/2",
+            ),
+            (
+              u: "Zig/2",
+              v: "0",
+            ),
+            (
+              u: "Length/2",
+              v: "0",
+            ),
+          ],
+          closed: false,
+          weight: "0.25",
+        ),
+      ),
+    ],
+  ),
+  types: [
+    (
+      name: "Break Line",
+      values: {
+        "Length": 1.0,
+        "Zig": 0.1,
+      },
+      info: (
+        type_mark: "",
+        description: "A zig-zag break line: Length long, centered on its origin, with a zig-zag Zig high.",
+        manufacturer: "",
+        model: "",
+        url: "",
+        keynote: "",
+        classification: "",
+        fire_rating: "",
+        comments: "",
+        cost: None,
+      ),
+    ),
+  ],
+  materials: [],
+)

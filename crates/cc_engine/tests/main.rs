@@ -28,6 +28,7 @@ mod curtain;
 mod design_options;
 mod detail;
 mod detail_components;
+mod detail_library;
 mod detail_lines;
 mod dimension_lock;
 mod dimension_types;
