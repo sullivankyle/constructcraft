@@ -1092,6 +1092,7 @@ units-currency-hint = 例如 ¥
 units-style = 小数点符号和数字分组：
 units-style-language = 根据语言
 units-diameter-point = 钢筋直径使用小数点 (Ø12.5)
+units-drop-zero-feet = 不足一英尺时只用英寸 (3"，而非 0'-3")
 unit-millimeter = 毫米 (mm)
 unit-centimeter = 厘米 (cm)
 unit-meter = 米 (m)

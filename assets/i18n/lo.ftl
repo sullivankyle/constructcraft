@@ -1050,6 +1050,7 @@ units-currency-hint = ຕົວຢ່າງ: ₭ ຫຼື $
 units-style = ເຄື່ອງໝາຍຈຸດທົດສະນິຍົມ ແລະ ການແບ່ງຫຼັກຕົວເລກ:
 units-style-language = ອີງຕາມພາສາ
 units-diameter-point = ເສັ້ນຜ່ານສູນກາງເຫຼັກເສັ້ນດ້ວຍຈຸດທົດສະນິຍົມ (Ø12.5)
+units-drop-zero-feet = ຕ່ຳກວ່າໜຶ່ງຟຸດໃຊ້ນິ້ວຢ່າງດຽວ (3", ບໍ່ແມ່ນ 0'-3")
 unit-millimeter = ມິນລິແມັດ (mm)
 unit-centimeter = ຊັງຕີແມັດ (cm)
 unit-meter = ແມັດ (m)

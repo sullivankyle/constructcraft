@@ -1092,6 +1092,7 @@ units-currency-hint = 例: ¥
 units-style = 小数点記号と桁区切り:
 units-style-language = 言語に従う
 units-diameter-point = 鉄筋径を小数点で表記 (Ø12.5)
+units-drop-zero-feet = 1フィート未満はインチのみ (0'-3" ではなく 3")
 unit-millimeter = ミリメートル (mm)
 unit-centimeter = センチメートル (cm)
 unit-meter = メートル (m)

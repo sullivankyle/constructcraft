@@ -1092,6 +1092,7 @@ units-currency-hint = например, ₽
 units-style = Десятичный разделитель и группировка разрядов:
 units-style-language = По языку интерфейса
 units-diameter-point = Диаметры стержней с десятичной точкой (Ø12.5)
+units-drop-zero-feet = Меньше фута — только дюймы (3", а не 0'-3")
 unit-millimeter = Миллиметры (мм)
 unit-centimeter = Сантиметры (см)
 unit-meter = Метры (м)

@@ -1087,6 +1087,7 @@ units-currency-hint = 例如，$
 units-style = 小數符號與數字分組：
 units-style-language = 依語言設定
 units-diameter-point = 鋼筋直徑使用小數點 (Ø12.5)
+units-drop-zero-feet = 不足一英尺時只用英寸 (3"，而非 0'-3")
 unit-millimeter = 毫米 (mm)
 unit-centimeter = 公分 (cm)
 unit-meter = 公尺 (m)
