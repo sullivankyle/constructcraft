@@ -46,6 +46,8 @@ jobs:
           git config user.name "kyle-sync"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config rerere.enabled true
+          # sync.sh leaves the checkout on its last build attempt, which may lack the kyle layer.
+          cp .github/kyle/report.sh "${{ runner.temp }}/report.sh"
           bash .github/kyle/sync.sh
       - name: Report failures as issues
         if: always()
@@ -56,5 +58,5 @@ jobs:
           if [[ "${{ job.status }}" != success && ! -s $f ]]; then
             printf 'kyle-sync: the sync run failed\tThe sync script stopped unexpectedly; see the run log.\n' > "$f"
           fi
-          bash .github/kyle/report.sh "$f"
+          bash "${{ runner.temp }}/report.sh" "$f"
           if [[ -s $f ]]; then echo "::error::$(wc -l < "$f") failure(s); issues opened or updated"; exit 1; fi
