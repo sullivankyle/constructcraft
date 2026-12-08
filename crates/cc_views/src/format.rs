@@ -169,6 +169,10 @@ fn fractional_with(units: &Units, comma: bool, meters: f64) -> String {
         let rounded = (inches * f64::from(den)).round() / f64::from(den);
         let feet = (rounded / 12.0 + 1e-9).floor();
         let rest = (rounded - feet * 12.0).max(0.0);
+        if feet == 0.0 && units.feet_inches_drop_zero_feet {
+            // Under a foot, inches alone: `3"`, `1/2"`, `0"`.
+            return format!("{sign}{}\"", mixed_inches(units, comma, rest, den, false));
+        }
         format!("{sign}{}'-{}\"", number_with(units, comma, feet, 0), mixed_inches(units, comma, rest, den, true))
     } else {
         format!("{sign}{}\"", mixed_inches(units, comma, inches, den, false))
@@ -873,6 +877,22 @@ mod tests {
             assert_eq!(parse_paper_with(&units, cyrillic), Some(expected), "{cyrillic}");
         }
         assert_eq!(parse_length_with(&units, "мм"), None);
+    }
+
+    #[test]
+    fn feet_and_inches_can_drop_zero_feet() {
+        let u = Units { feet_inches_drop_zero_feet: true, ..Units::imperial() };
+        assert_eq!(length_with(&u, false, 0.0762), "3\"");
+        assert_eq!(length_with(&u, false, 0.0), "0\"");
+        assert_eq!(length_with(&u, false, 0.3937), "1'-3 1/2\"");
+        assert_eq!(length_with(&u, false, 0.0127), "1/2\"");
+        assert_eq!(length_with(&u, false, -0.0762), "-3\"");
+        // 11 31/32" rounds to a whole foot and keeps it.
+        assert_eq!(length_with(&u, false, (11.0 + 31.0 / 32.0) * 0.0254), "1'-0\"");
+        // What it writes reads back.
+        assert!((parse_length_with(&u, "3\"").unwrap() - 0.0762).abs() < 1e-9);
+        // Off (the default), zero feet stay.
+        assert_eq!(length_with(&Units::imperial(), false, 0.0762), "0'-3\"");
     }
 
     #[test]

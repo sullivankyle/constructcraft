@@ -315,4 +315,13 @@ fn body(ui: &mut Ui, state: &mut AppState) {
             set(state, "diameter-point", |u| u.diameter_point = point);
         }
     });
+    if u.length.unit == LengthUnit::FeetInches {
+        let label = t!("units-drop-zero-feet");
+        let mut drop = u.feet_inches_drop_zero_feet;
+        crate::settings::setting_row(ui, &label, None, |ui| {
+            if crate::settings::switch(ui, &mut drop, &label).changed() {
+                set(state, "drop-zero-feet", |u| u.feet_inches_drop_zero_feet = drop);
+            }
+        });
+    }
 }

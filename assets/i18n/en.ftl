@@ -1121,6 +1121,7 @@ units-currency-hint = e.g. $
 units-style = Decimal symbol and digit grouping:
 units-style-language = From the language
 units-diameter-point = Bar diameters with a decimal point (Ø12.5)
+units-drop-zero-feet = Inches alone under a foot (3", not 0'-3")
 unit-millimeter = Millimeters (mm)
 unit-centimeter = Centimeters (cm)
 unit-meter = Meters (m)

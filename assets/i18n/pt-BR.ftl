@@ -1121,6 +1121,7 @@ units-currency-hint = ex.: R$
 units-style = Símbolo decimal e agrupamento de dígitos:
 units-style-language = Do idioma
 units-diameter-point = Diâmetros de barras com ponto decimal (Ø12.5)
+units-drop-zero-feet = Só polegadas abaixo de um pé (3", não 0'-3")
 unit-millimeter = Milímetros (mm)
 unit-centimeter = Centímetros (cm)
 unit-meter = Metros (m)

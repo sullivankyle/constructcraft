@@ -1116,6 +1116,7 @@ units-currency-hint = np. zł
 units-style = Separator dziesiętny i grupowanie cyfr:
 units-style-language = Zgodnie z językiem
 units-diameter-point = Średnice prętów z kropką dziesiętną (Ø12.5)
+units-drop-zero-feet = Poniżej stopy same cale (3", nie 0'-3")
 unit-millimeter = Milimetry (mm)
 unit-centimeter = Centymetry (cm)
 unit-meter = Metry (m)

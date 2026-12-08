@@ -299,6 +299,9 @@ pub struct Units {
     /// number style, as many drawings do while other numbers keep the
     /// comma (#437).
     pub diameter_point: bool,
+    /// Write feet-and-inches lengths under a foot in inches alone (`3"`,
+    /// `0"`) instead of with zero feet (`0'-3"`, `0'-0"`).
+    pub feet_inches_drop_zero_feet: bool,
 }
 
 impl Default for Units {
@@ -313,6 +316,7 @@ impl Default for Units {
             currency_decimals: 2,
             style: NumberStyle::Language,
             diameter_point: false,
+            feet_inches_drop_zero_feet: false,
         }
     }
 }

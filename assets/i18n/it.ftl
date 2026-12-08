@@ -1116,6 +1116,7 @@ units-currency-hint = es. €
 units-style = Separatore decimale e raggruppamento delle cifre:
 units-style-language = Dalla lingua
 units-diameter-point = Diametri delle barre con punto decimale (Ø12.5)
+units-drop-zero-feet = Solo pollici sotto un piede (3", non 0'-3")
 unit-millimeter = Millimetri (mm)
 unit-centimeter = Centimetri (cm)
 unit-meter = Metri (m)
