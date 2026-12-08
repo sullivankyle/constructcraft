@@ -3982,14 +3982,18 @@ tpl-tag-pipe = Марка трубы
 tpl-tag-conduit = Марка кабелепровода
 tpl-tag-cable-tray = Марка кабельного лотка
 category-view-mark = Обозначения видов
+category-viewport-title = Заголовки видовых экранов
 category-section-mark = Обозначения разрезов
 category-elevation-mark = Обозначения фасадов
 category-callout-mark = Обозначения выносок
 tx-create-view-mark-type = Создание типа обозначения вида
 tx-create-level-head-type = Создать тип отметки уровня
+tx-create-viewport-title-type = Создать тип заголовка видового экрана
+tx-set-viewport = Изменить видовой экран
 tx-move-mark = Перемещение обозначения фасада
 tpl-level-head = Отметка уровня
 tpl-mark-section = Обозначение разреза
+tpl-viewport-title = Заголовок видового экрана
 tpl-mark-elevation = Обозначение фасада
 
 ## Editable tags: interface

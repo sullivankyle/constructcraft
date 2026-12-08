@@ -874,7 +874,7 @@ impl Command for SheetPlaceView {
             }
             if let Some(ViewKind::Sheet { viewports, .. }) = e.view_mut(sheet_id).map(|v| &mut v.kind) {
                 let center = center.unwrap_or(paper * glam::DVec2::new(0.4, 0.55));
-                viewports.push(Viewport { view, center });
+                viewports.push(Viewport::new(view, center));
             }
             Ok(())
         })?;

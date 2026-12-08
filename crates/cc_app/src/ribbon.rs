@@ -47,7 +47,12 @@ pub fn category_icon(category: Category) -> Icon {
         Category::Ramp => Icon::Ramp,
         Category::Railing => Icon::Railing,
         Category::Component => Icon::Component,
-        Category::Text | Category::TitleBlock | Category::BarTag | Category::Tag | Category::ViewMark => Icon::Text,
+        Category::Text
+        | Category::TitleBlock
+        | Category::BarTag
+        | Category::Tag
+        | Category::ViewMark
+        | Category::ViewportTitle => Icon::Text,
         Category::LevelMark => Icon::LevelMarkPlan,
         Category::SectionMark => Icon::Section,
         Category::ElevationMark => Icon::Elevation,

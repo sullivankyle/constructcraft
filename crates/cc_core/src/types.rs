@@ -86,6 +86,9 @@ pub enum Category {
     /// View mark types: how plans mark sections and elevations (see
     /// [`crate::view_mark`]).
     ViewMark,
+    /// Viewport title types: how sheets title the views placed on them (see
+    /// [`crate::viewport_title`]).
+    ViewportTitle,
     /// The marks of sections in plans, as a view-graphics category: hiding
     /// it hides them (they are drawn by their views, not by elements).
     SectionMark,
@@ -151,9 +154,10 @@ impl Category {
     /// Every category by name: [`Category::ALL`] (the ones views draw and
     /// filter), title blocks, whose types sheets use, tags, whose types plans
     /// tag elements with, and view marks, whose types plans mark sections
-    /// and elevations with.
-    pub const NAMED: [Category; Category::ALL.len() + 3] = {
-        let mut out = [Category::TitleBlock; Category::ALL.len() + 3];
+    /// and elevations with, and viewport titles, whose types sheets title
+    /// their views with.
+    pub const NAMED: [Category; Category::ALL.len() + 4] = {
+        let mut out = [Category::TitleBlock; Category::ALL.len() + 4];
         let mut i = 0;
         while i < Category::ALL.len() {
             out[i] = Category::ALL[i];
@@ -161,6 +165,7 @@ impl Category {
         }
         out[Category::ALL.len() + 1] = Category::Tag;
         out[Category::ALL.len() + 2] = Category::ViewMark;
+        out[Category::ALL.len() + 3] = Category::ViewportTitle;
         out
     };
 
@@ -257,6 +262,7 @@ impl Category {
             Category::TitleBlock => "category-title-block",
             Category::Tag => "category-tag",
             Category::ViewMark => "category-view-mark",
+            Category::ViewportTitle => "category-viewport-title",
             Category::SectionMark => "category-section-mark",
             Category::ElevationMark => "category-elevation-mark",
             Category::CalloutMark => "category-callout-mark",
@@ -489,6 +495,11 @@ pub enum TypeData {
     LevelHead {
         #[serde(default)]
         style: crate::level_head::LevelHeadStyle,
+    },
+    /// Titles of viewports on sheets, drawn as `style` says.
+    ViewportTitle {
+        #[serde(default)]
+        style: crate::viewport_title::ViewportTitleStyle,
     },
     LevelMark {
         text_size: f64,
@@ -782,6 +793,7 @@ impl TypeData {
             | TypeData::Tag { .. }
             | TypeData::ViewMark { .. }
             | TypeData::LevelHead { .. }
+            | TypeData::ViewportTitle { .. }
             | TypeData::CadImport {}
             | TypeData::DetailLine {}
             | TypeData::FilledRegion { .. }
@@ -866,6 +878,7 @@ impl TypeData {
             | TypeData::Tag { .. }
             | TypeData::ViewMark { .. }
             | TypeData::LevelHead { .. }
+            | TypeData::ViewportTitle { .. }
             | TypeData::CadImport {}
             | TypeData::DetailLine {}
             | TypeData::FilledRegion { .. }
@@ -1097,6 +1110,7 @@ impl ElementType {
             TypeData::Tag { .. } => Category::Tag,
             TypeData::ViewMark { .. } => Category::ViewMark,
             TypeData::LevelHead { .. } => Category::Level,
+            TypeData::ViewportTitle { .. } => Category::ViewportTitle,
             TypeData::Pile { .. } => Category::Pile,
             TypeData::Column { .. } => Category::Column,
             TypeData::Beam { .. } => Category::Beam,
@@ -1295,6 +1309,7 @@ impl ElementType {
             | TypeData::Tag { .. }
             | TypeData::ViewMark { .. }
             | TypeData::LevelHead { .. }
+            | TypeData::ViewportTitle { .. }
             | TypeData::CadImport {}
             | TypeData::DetailLine {}
             | TypeData::FilledRegion { .. }

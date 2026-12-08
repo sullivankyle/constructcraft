@@ -1760,7 +1760,7 @@ pub fn section_labels(project: &Project, view: &cc_core::View) -> (String, Strin
         if let ViewKind::Sheet { number, viewports, .. } = &sheet.kind
             && let Some(i) = viewports.iter().position(|vp| vp.view == view.id)
         {
-            return ((i + 1).to_string(), number.clone());
+            return (crate::sheet::viewport_number(&viewports[i], i), number.clone());
         }
     }
     (UNPLACED.into(), UNPLACED.into())

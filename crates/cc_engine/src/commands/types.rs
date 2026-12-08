@@ -186,6 +186,9 @@ impl Command for TypeSet {
             {
                 return Err(EngineError::invalid(format!("format: {problem}")));
             }
+            if let TypeData::ViewportTitle { style } = d {
+                super::viewport_titles::check_style(style)?;
+            }
         }
         // A new roof covering brings the framing it usually lies on, if none was chosen.
         if let (

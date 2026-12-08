@@ -81,6 +81,7 @@ pub mod types;
 pub mod valve;
 pub mod view_marks;
 pub mod view_range;
+pub mod viewport_titles;
 pub mod views;
 pub mod wall_draw;
 pub mod wall_framing;

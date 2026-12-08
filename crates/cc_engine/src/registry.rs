@@ -413,6 +413,8 @@ registry![
         view_marks::ViewMarkTypeCreate,
         level_heads::LevelHeadTypeCreate,
         view_marks::MarkMove,
+        viewport_titles::ViewportTitleTypeCreate,
+        viewport_titles::SheetViewportSet,
         annotate::DimensionChainCreate,
         annotate::DimensionOrdinateCreate,
         annotate::DimensionSetValue,

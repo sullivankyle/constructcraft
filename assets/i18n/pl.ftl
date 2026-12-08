@@ -3982,14 +3982,18 @@ tpl-tag-pipe = Etykieta rury
 tpl-tag-conduit = Etykieta rurki instalacyjnej
 tpl-tag-cable-tray = Etykieta koryta kablowego
 category-view-mark = Znaczniki widoków
+category-viewport-title = Tytuły rzutni
 category-section-mark = Znaczniki przekrojów
 category-elevation-mark = Znaczniki elewacji
 category-callout-mark = Znaczniki detali
 tx-create-view-mark-type = Utwórz typ znacznika widoku
 tx-create-level-head-type = Utwórz typ główki poziomu
+tx-create-viewport-title-type = Utwórz typ tytułu rzutni
+tx-set-viewport = Zmień rzutnię
 tx-move-mark = Przesuń znacznik elewacji
 tpl-level-head = Główka poziomu
 tpl-mark-section = Znacznik przekroju
+tpl-viewport-title = Tytuł rzutni
 tpl-mark-elevation = Znacznik elewacji
 
 ## Editable tags: interface

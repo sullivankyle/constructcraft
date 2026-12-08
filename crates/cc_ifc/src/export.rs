@@ -2429,6 +2429,7 @@ impl<'a> Exporter<'a> {
             | TypeData::Tag { .. }
             | TypeData::ViewMark { .. }
             | TypeData::LevelHead { .. }
+            | TypeData::ViewportTitle { .. }
             | TypeData::CadImport {}
             | TypeData::DetailLine {}
             | TypeData::FilledRegion { .. }

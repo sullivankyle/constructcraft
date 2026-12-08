@@ -3982,14 +3982,18 @@ tpl-tag-pipe = Etiqueta de tubulação
 tpl-tag-conduit = Etiqueta de eletroduto
 tpl-tag-cable-tray = Etiqueta de eletrocalha
 category-view-mark = Marcas de vista
+category-viewport-title = Títulos de vista
 category-section-mark = Marcas de corte
 category-elevation-mark = Marcas de elevação
 category-callout-mark = Chamadas de detalhe
 tx-create-view-mark-type = Criar tipo de marca de vista
 tx-create-level-head-type = Criar tipo de cabeça de nível
+tx-create-viewport-title-type = Criar tipo de título de vista
+tx-set-viewport = Alterar vista na folha
 tx-move-mark = Mover marca de elevação
 tpl-level-head = Cabeça de nível
 tpl-mark-section = Marca de corte
+tpl-viewport-title = Título de vista
 tpl-mark-elevation = Marca de elevação
 
 ## Editable tags: interface

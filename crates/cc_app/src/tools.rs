@@ -456,6 +456,7 @@ impl Tool {
             | Category::Level
             | Category::Tag
             | Category::ViewMark
+            | Category::ViewportTitle
             | Category::SectionMark
             | Category::ElevationMark
             | Category::CalloutMark

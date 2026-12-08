@@ -364,6 +364,25 @@ pub struct Viewport {
     pub view: ViewId,
     /// Center of the viewport on the sheet, millimeters from the bottom-left corner.
     pub center: DVec2,
+    /// The drawing's number on its sheet, written in its title's bubble and
+    /// in the marks of the view (`{Number}`); empty: its place on the sheet
+    /// (1 for the first viewport).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub number: String,
+    /// Draw no title under the viewport.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide_title: bool,
+    /// The viewport title type its title is drawn with (`None`: the
+    /// project's first; see [`crate::viewport_title`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_type: Option<crate::ElementTypeId>,
+}
+
+impl Viewport {
+    /// A viewport of `view` at `center` with its title as by default.
+    pub fn new(view: ViewId, center: DVec2) -> Self {
+        Self { view, center, number: String::new(), hide_title: false, title_type: None }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

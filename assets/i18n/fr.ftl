@@ -3982,14 +3982,18 @@ tpl-tag-pipe = Étiquette de canalisation
 tpl-tag-conduit = Étiquette de conduit
 tpl-tag-cable-tray = Étiquette de chemin de câbles
 category-view-mark = Repères de vue
+category-viewport-title = Titres de fenêtre
 category-section-mark = Repères de coupe
 category-elevation-mark = Repères d'élévation
 category-callout-mark = Repères de détail
 tx-create-view-mark-type = Créer un type de repère de vue
 tx-create-level-head-type = Créer un type de tête de niveau
+tx-create-viewport-title-type = Créer un type de titre de fenêtre
+tx-set-viewport = Modifier la fenêtre
 tx-move-mark = Déplacer le repère d'élévation
 tpl-level-head = Tête de niveau
 tpl-mark-section = Repère de coupe
+tpl-viewport-title = Titre de fenêtre
 tpl-mark-elevation = Repère d'élévation
 
 ## Editable tags: interface

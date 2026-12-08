@@ -32,7 +32,8 @@ use std::path::Path;
 /// 48: level head types (`TypeData::LevelHead`) and a view's `level_head_type`, which older builds cannot read or would drop.
 /// 49: a text type's `format` (bold, italic, underline, width factor, line spacing, tab stops), which older builds would drop.
 /// 50: the units' `feet_inches_drop_zero_feet`, which older builds would drop.
-pub const FORMAT_VERSION: u32 = 50;
+/// 51: viewport title types (`TypeData::ViewportTitle`) and a viewport's `number`, `hide_title` and `title_type`, which older builds cannot read or would drop.
+pub const FORMAT_VERSION: u32 = 51;
 
 /// Largest project file read, bytes (pictures and textures are kept in it).
 pub const MAX_FILE_BYTES: u64 = 1 << 30;

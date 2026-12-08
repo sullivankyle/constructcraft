@@ -3982,14 +3982,18 @@ tpl-tag-pipe = 管道标记
 tpl-tag-conduit = 线管标记
 tpl-tag-cable-tray = 电缆桥架标记
 category-view-mark = 视图标记
+category-viewport-title = 视口标题
 category-section-mark = 剖面标记
 category-elevation-mark = 立面标记
 category-callout-mark = 详图索引标记
 tx-create-view-mark-type = 创建视图标记类型
 tx-create-level-head-type = 创建标高符号类型
+tx-create-viewport-title-type = 创建视口标题类型
+tx-set-viewport = 更改视口
 tx-move-mark = 移动立面标记
 tpl-level-head = 标高符号
 tpl-mark-section = 剖面标记
+tpl-viewport-title = 视口标题
 tpl-mark-elevation = 立面标记
 
 ## Editable tags: interface

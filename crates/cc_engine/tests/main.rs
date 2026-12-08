@@ -122,6 +122,7 @@ mod view_image;
 mod view_marks;
 mod view_range;
 mod viewport_move;
+mod viewport_titles;
 mod visual_style;
 mod wall_attach;
 mod wall_draw;

@@ -277,6 +277,7 @@ pub fn legend(project: &Project, types: &[ElementTypeId], scale: u32) -> Drawing
             | TypeData::Tag { .. }
             | TypeData::ViewMark { .. }
             | TypeData::LevelHead { .. }
+            | TypeData::ViewportTitle { .. }
             | TypeData::CadImport {}
             | TypeData::DetailLine {}
             | TypeData::FilledRegion { .. }
