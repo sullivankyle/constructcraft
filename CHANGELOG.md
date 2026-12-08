@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Commands that write a file create the folders of its path that do not exist yet, and over the live link a file in a new subfolder of an allowed folder (`_exports/plan.png`) may be written.
 - Bar tags can list every mark of a set and take a prefix and a suffix. With `marks: all` a set of several marks writes them all, in natural order, with runs of three or more consecutive numbers joined (`N25, N35–N48`) instead of the first mark and `+`; `prefix` and `suffix` (one line, at most 32 characters) frame the text, so the bottom and top layers of a slab mesh, which otherwise read alike, can be told apart (`INF 29 N35–N48 Ø8 c/15 C=var`). `bar_tag_create` and `element_set` take them. Files are now format 39.
 - Russian unit symbols such as `мм`, `м²` and `м³` in the interface, drawings and exports. Length fields accept both Latin and Cyrillic unit suffixes.
 

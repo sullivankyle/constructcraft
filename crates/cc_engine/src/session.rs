@@ -713,9 +713,17 @@ impl Session {
     }
 
     /// Refuse writing the file `path` given to a command (in its parameter
-    /// `param`) when the commands running may not write it.
+    /// `param`) when the commands running may not write it. When it may, the
+    /// folders of `path` that do not exist yet are created.
     pub fn require_write(&self, param: &str, path: &std::path::Path) -> Result<()> {
-        if self.files.may_write(path) { Ok(()) } else { Err(self.file_refused(param, path, "write")) }
+        if !self.files.may_write(path) {
+            return Err(self.file_refused(param, path, "write"));
+        }
+        match path.parent() {
+            Some(folder) if !folder.as_os_str().is_empty() && !folder.exists() => std::fs::create_dir_all(folder)
+                .map_err(|e| EngineError::io(format!("`{param}` ({}): {e}", folder.display()))),
+            _ => Ok(()),
+        }
     }
 
     fn file_refused(&self, param: &str, path: &std::path::Path, verb: &str) -> EngineError {
