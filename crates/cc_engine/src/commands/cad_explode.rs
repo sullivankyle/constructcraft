@@ -116,7 +116,7 @@ fn arc_curves(
 
 /// Add a detail line when its curve is valid in a view.
 fn push_line(out: &mut Exploded, view: ViewId, layer: Option<u32>, curve: SketchCurve) {
-    if (DetailLine { view, curve: curve.clone(), style: LineStyleRef::default() }).is_valid() {
+    if DetailLine::new(view, curve.clone(), LineStyleRef::default()).is_valid() {
         out.lines.push(Line { layer, curve });
     }
 }
@@ -358,7 +358,7 @@ impl Command for CadExplode {
                 };
                 for l in exploded.lines {
                     let style = l.layer.and_then(|k| style_of.get(&k).copied()).unwrap_or_default();
-                    let kind = ElementKind::DetailLine(DetailLine { view, curve: l.curve, style });
+                    let kind = ElementKind::DetailLine(DetailLine::new(view, l.curve, style));
                     lines.push(add_element(e, level, line_type, kind));
                 }
             }

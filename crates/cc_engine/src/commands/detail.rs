@@ -12,7 +12,7 @@ use crate::session::Session;
 use crate::t;
 use cc_core::detail::{DetailLine, DetailStyle, LineStyleRef};
 use cc_core::sketch::SketchCurve;
-use cc_core::{Category, ElementKind, ElementType, ElementTypeId, TypeData};
+use cc_core::{Category, ElementKind, ElementType, ElementTypeId, LeaderSymbol, TypeData};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -99,6 +99,22 @@ pub struct DetailLineCreate {
     /// straight lines (default 0: sharp corners).
     #[serde(default)]
     pub radius: Option<f64>,
+    /// A symbol at each curve's start, at paper size: `Arrow`, `OpenArrow`,
+    /// `Triangle`, `Dot`, `Circle`, `Square`, `FilledSquare`, `Tick` or
+    /// `None` (the default). Closed curves have no ends to mark.
+    #[serde(default)]
+    pub start_symbol: Option<String>,
+    /// The same at each curve's end.
+    #[serde(default)]
+    pub end_symbol: Option<String>,
+}
+
+/// A leader symbol by name (`Arrow`, `OpenArrow`, …; any case).
+fn symbol_arg(name: &str) -> Result<LeaderSymbol> {
+    LeaderSymbol::ALL
+        .into_iter()
+        .find(|s| format!("{s:?}").eq_ignore_ascii_case(name.trim()))
+        .ok_or_else(|| EngineError::invalid(format!("unknown symbol '{name}'")))
 }
 
 impl Command for DetailLineCreate {
@@ -109,6 +125,8 @@ impl Command for DetailLineCreate {
         let style = self.style.as_deref().map(|c| style_arg(s.project(), c)).transpose()?.unwrap_or_default();
         let offset = finite(self.offset.unwrap_or(0.0), "offset")?;
         let radius = finite(self.radius.unwrap_or(0.0), "radius")?;
+        let start_symbol = self.start_symbol.as_deref().map(symbol_arg).transpose()?.unwrap_or(LeaderSymbol::None);
+        let end_symbol = self.end_symbol.as_deref().map(symbol_arg).transpose()?.unwrap_or(LeaderSymbol::None);
         if radius < 0.0 {
             return Err(EngineError::invalid("the radius cannot be negative"));
         }
@@ -127,7 +145,7 @@ impl Command for DetailLineCreate {
         }
         let mut lines = Vec::with_capacity(curves.len());
         for curve in curves {
-            let line = DetailLine { view, curve, style };
+            let line = DetailLine { start_symbol, end_symbol, ..DetailLine::new(view, curve, style) };
             if !line.is_valid() {
                 return Err(EngineError::invalid("a curve is out of bounds"));
             }
@@ -221,11 +239,11 @@ impl Command for DetailLineFillet {
                 .element(a)
                 .map(|el| (el.level, el.type_id))
                 .ok_or_else(|| EngineError::not_found("detail line"))?;
-            let arc = DetailLine {
-                view: la.view,
-                curve: SketchCurve::Arc { a: corner.ta, b: corner.tb, bulge: corner.bulge },
-                style: la.style,
-            };
+            let arc = DetailLine::new(
+                la.view,
+                SketchCurve::Arc { a: corner.ta, b: corner.tb, bulge: corner.bulge },
+                la.style,
+            );
             if !arc.is_valid() {
                 return Err(EngineError::invalid("the arc is out of bounds"));
             }
