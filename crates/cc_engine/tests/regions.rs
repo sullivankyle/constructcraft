@@ -285,3 +285,49 @@ fn files_with_bad_regions_and_styles_are_repaired() {
     };
     assert_eq!(r.boundary, Some(cc_core::LineStyleRef::default()), "the style that is gone falls back to thin");
 }
+
+fn dot(x: f64, y: f64) -> Value {
+    json!({"kind": "circle", "center": [x, y], "radius": 0.01})
+}
+
+#[test]
+fn one_call_makes_separate_filled_dots_in_one_undo_step() {
+    let mut s = Session::default();
+    let view = drafting(&mut s);
+    let solid = run(&mut s, "filled_region_type_create", json!({"name": "Solid", "foreground": "solid"}));
+    let out = run(
+        &mut s,
+        "filled_regions_create",
+        json!({
+            "view": view,
+            "type": "Solid",
+            "boundary": "none",
+            "regions": [{"curves": [dot(0.0, 0.0)]}, {"curves": [dot(0.1, 0.0)]}, {"curves": [dot(0.2, 0.0)]}],
+        }),
+    );
+    let ids: Vec<u64> = out["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect();
+    assert_eq!(ids.len(), 3);
+    for id in &ids {
+        let got = run(&mut s, "element_get", json!({"id": id}));
+        assert_eq!(got["type"]["id"], solid["id"], "{got}");
+        assert!(first(&mut s, view, *id).is_some(), "region {id} is drawn");
+    }
+    // One undo takes all three away.
+    run(&mut s, "undo", json!({}));
+    assert!(ids.iter().all(|id| s.project().element(cc_core::ElementId(*id)).is_none()));
+
+    // A region of its own type and boundary; one bad region makes none.
+    let before = s.project().elements.len();
+    let bad = json!({"view": view, "regions": [{"curves": [dot(0.0, 0.0)]}, {"curves": []}]});
+    assert_eq!(fails(&mut s, "filled_regions_create", bad), ErrorCode::InvalidArguments);
+    assert!(
+        fails(&mut s, "filled_regions_create", json!({"view": view, "regions": []})) == ErrorCode::InvalidArguments
+    );
+    assert_eq!(s.project().elements.len(), before);
+    let out = run(
+        &mut s,
+        "filled_regions_create",
+        json!({"view": view, "regions": [{"curves": [rect(0.0, 0.0, 1.0, 1.0)], "boundary": "wide"}]}),
+    );
+    assert_eq!(out["ids"].as_array().unwrap().len(), 1);
+}
