@@ -207,6 +207,7 @@ impl Project {
                 TypeData::Ceiling { thickness, .. } => repairs += usize::from(fix_positive(thickness, 0.02)),
                 TypeData::Grid { bubble, style } => repairs += usize::from(fix_positive(bubble, 8.0)) + style.repair(),
                 TypeData::ViewMark { style, .. } => repairs += style.repair(),
+                TypeData::LevelHead { style } => repairs += style.repair(),
                 TypeData::Dimension { text_size, style } => {
                     repairs += usize::from(fix_positive(text_size, 2.5)) + style.repair()
                 }
@@ -1018,6 +1019,7 @@ impl Project {
             repairs += crate::tag::repair_view_tags(view, elements, &self.types);
             repairs += crate::view_mark::repair_view_marks(view, &elevations, &self.types);
             repairs += crate::level_head::repair_view_level_heads(view, &level_ids);
+            repairs += crate::level_head::repair_view_level_head_type(view, &self.types);
             match view.template.map(|t| self.templates.get(&t)) {
                 Some(None) => {
                     view.template = None;

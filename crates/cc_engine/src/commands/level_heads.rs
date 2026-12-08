@@ -8,8 +8,9 @@ use crate::refs::{self, Ref, finite};
 use crate::registry::{Command, CommandKind};
 use crate::session::Session;
 use crate::t;
-use cc_core::level_head::{LevelHead, LevelHeads, MAX_ELBOW, shows_levels};
-use cc_core::{LevelId, Project, View};
+use cc_core::level_head::{LevelHead, LevelHeadStyle, LevelHeads, LevelSymbol, MAX_ELBOW, shows_levels};
+use cc_core::tag::is_detail_component;
+use cc_core::{ElementType, ElementTypeId, LevelId, Project, TypeData, View};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -137,4 +138,116 @@ pub fn view_level_heads_json(p: &Project, view: &View) -> Value {
         return Value::Null;
     }
     p.levels.iter().map(|l| head_json(p, view, l.id)).collect()
+}
+
+/// The style is within its limits and a component symbol is a detail component.
+pub(crate) fn check_style(p: &Project, style: &LevelHeadStyle) -> Result<()> {
+    let mut copy = *style;
+    if copy.repair() > 0 {
+        return Err(EngineError::invalid(format!(
+            "a level head's symbol_size, name_size and elevation_size are from {} to {} mm",
+            cc_core::level_head::MIN_SIZE,
+            cc_core::level_head::MAX_SIZE
+        )));
+    }
+    if let LevelSymbol::Component(id) = style.symbol
+        && !is_detail_component(p.element_type(id))
+    {
+        return Err(EngineError::invalid(format!("type {} is not a detail component", id.0)));
+    }
+    Ok(())
+}
+
+/// Create a level head type: how elevations and sections draw the heads of
+/// levels. `style` changes the default style (the heads levels have always
+/// drawn), shaped like `params.style` in `type_get`: `symbol` (`Triangle`,
+/// pointing down to the line; `Target`, a circle with two opposite
+/// quarters filled; `Circle`; `None`; or `{"Component": id}` of a detail
+/// component drawn at paper size, a component meter being 1000 paper mm,
+/// with `{Name}` and `{Elevation}` in its texts filled in), `symbol_size`
+/// (its height, a circle's diameter), `name_size`, `elevation_size` (paper
+/// mm), `show_sign` (`+` before elevations above zero; default true) and
+/// `layout` (`Across`: the name above the line and the elevation below it;
+/// `Above`: the name over the elevation, both above the line). An
+/// elevation or a section draws its levels with its own type (`view_set`
+/// `level_head_type`), else the project's first, else the default style;
+/// `type_set` changes the type.
+#[derive(Debug, Deserialize, Serialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LevelHeadTypeCreate {
+    /// Type name (default: the language's name for a level head).
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Fields of the style to change from the default.
+    #[serde(default)]
+    pub style: Option<Value>,
+}
+
+impl Command for LevelHeadTypeCreate {
+    const NAME: &'static str = "level_head_type_create";
+    const KIND: CommandKind = CommandKind::Edit;
+    fn run(self, s: &mut Session) -> Result<Value> {
+        let p = s.project();
+        let base = LevelHeadStyle::default();
+        let style: LevelHeadStyle = match &self.style {
+            Some(patch) => {
+                super::patch_value(&base, patch).map_err(|e| EngineError::invalid(format!("style: {}", e.message)))?
+            }
+            None => base,
+        };
+        check_style(p, &style)?;
+        let taken = |n: &str| p.level_head_types().any(|t| t.name.trim() == n.trim());
+        let name = match &self.name {
+            Some(n) if n.trim().is_empty() || taken(n) => {
+                return Err(EngineError::invalid(format!("the name '{n}' is empty or already used")));
+            }
+            Some(n) => n.trim().to_string(),
+            None => {
+                let base = t!("tpl-level-head");
+                (1..1000)
+                    .map(|i| if i == 1 { base.clone() } else { format!("{base} {i}") })
+                    .find(|n| !taken(n))
+                    .unwrap_or(base)
+            }
+        };
+        let id = edit(s, t!("tx-create-level-head-type"), |e| {
+            let id = ElementTypeId(e.alloc_id());
+            let data = TypeData::LevelHead { style };
+            Ok(e.add_type(ElementType { id, name, data, info: Default::default(), uid: Default::default() }))
+        })?;
+        Ok(super::types::type_out(s, id))
+    }
+}
+
+/// The level head type `r` (an id or name; `None`: the project's first)
+/// makes of an elevation's or a section's.
+pub(crate) fn apply_level_head_type(p: &Project, v: &View, r: Option<&Ref>) -> Result<Option<ElementTypeId>> {
+    if !shows_levels(&v.kind) {
+        return Err(EngineError::invalid("only elevations and sections have a level head type"));
+    }
+    let Some(r) = r else { return Ok(None) };
+    let id = match r {
+        Ref::Name(n) => {
+            let found: Vec<_> = p.level_head_types().filter(|t| t.name.trim() == n.trim()).map(|t| t.id).collect();
+            match found.as_slice() {
+                [id] => *id,
+                [] => return Err(EngineError::not_found(format!("level head type '{n}'"))),
+                _ => return Err(EngineError::invalid(format!("more than one level head type is named '{n}'"))),
+            }
+        }
+        r => refs::element_type(p, r)?,
+    };
+    if !cc_core::level_head::is_level_head_type(p.element_type(id)) {
+        return Err(EngineError::invalid(format!("type {} is not a level head type", id.0)));
+    }
+    Ok(Some(id))
+}
+
+/// An elevation's or a section's own level head type, as `view_get` shows
+/// it (null for other views and for one drawn with the project's first).
+pub(crate) fn view_level_head_type_json(p: &Project, v: &View) -> Value {
+    match v.level_head_type.filter(|_| shows_levels(&v.kind)) {
+        Some(id) => json!({"id": id.0, "name": p.type_name(id)}),
+        None => Value::Null,
+    }
 }

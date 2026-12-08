@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Level head types. `level_head_type_create` makes a type that says how elevations and sections draw the heads of levels: the symbol (`Triangle`, as before; `Target`, a circle with two opposite quarters filled; `Circle`; `None`; or a detail component with `{Name}` and `{Elevation}` texts), the sizes of the symbol, name and elevation, whether elevations above zero get a `+`, and whether the elevation goes below the line or under the name above it. A view draws its levels with its own type (`view_set` `level_head_type`), else the project's first, else as before; `type_set` changes a type. Files are now format 42.
 - Python scripts and plugins. `ccad python <file>` runs a Python script over the session, as `ccad lua` does, with the `ccad` module (`ccad.run` with a dict or keyword arguments, `ccad.try_run`, `ccad.commands`, `ccad.describe`, `ccad.json`, `ccad.args`), and a plugin whose `main` is a `.py` file registers commands and event handlers with `ccad.command` and `ccad.on` (also decorators), with settings, translations, buttons and `ccad.data` as Lua plugins have. The interpreter (RustPython) is built in and has no access to files, the network or other programs; Python code may import `math`, `cmath`, `itertools` and the plugin's own modules, and each run has a time limit. `ccad.file`, external programs, the network and catalogs stay Lua's only for now.
 
 ## [0.16.0] - 2026-12-02

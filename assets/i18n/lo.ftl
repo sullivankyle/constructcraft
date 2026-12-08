@@ -3913,7 +3913,9 @@ category-section-mark = ເຄື່ອງໝາຍຮູບຕັດ
 category-elevation-mark = ເຄື່ອງໝາຍຮູບດ້ານ
 category-callout-mark = ເຄື່ອງໝາຍລາຍລະອຽດ
 tx-create-view-mark-type = ສ້າງປະເພດເຄື່ອງໝາຍມຸມມອງ
+tx-create-level-head-type = ສ້າງປະເພດຫົວລະດັບ
 tx-move-mark = ຍ້າຍເຄື່ອງໝາຍດ້ານ
+tpl-level-head = ຫົວລະດັບ
 tpl-mark-section = ເຄື່ອງໝາຍຕັດ
 tpl-mark-elevation = ເຄື່ອງໝາຍດ້ານ
 

@@ -3911,7 +3911,9 @@ category-section-mark = Repères de coupe
 category-elevation-mark = Repères d'élévation
 category-callout-mark = Repères de détail
 tx-create-view-mark-type = Créer un type de repère de vue
+tx-create-level-head-type = Créer un type de tête de niveau
 tx-move-mark = Déplacer le repère d'élévation
+tpl-level-head = Tête de niveau
 tpl-mark-section = Repère de coupe
 tpl-mark-elevation = Repère d'élévation
 

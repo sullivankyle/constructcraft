@@ -517,6 +517,10 @@ pub struct View {
     /// drawn with (`None`: the project's first of its kind; see [`crate::view_mark`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark_type: Option<crate::ElementTypeId>,
+    /// Elevations and sections: the level head type their levels' heads
+    /// are drawn with (`None`: the project's first; see [`crate::level_head`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_head_type: Option<crate::ElementTypeId>,
     /// Floor plans: how far this plan moved the markers of elevations from
     /// where they sit, meters in plan, by elevation view.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -966,6 +970,7 @@ impl View {
             tags: Default::default(),
             tag_types: Default::default(),
             mark_type: None,
+            level_head_type: None,
             mark_offsets: Default::default(),
             level_heads: Default::default(),
             detail: DetailLevel::Medium,

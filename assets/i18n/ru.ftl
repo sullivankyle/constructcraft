@@ -3911,7 +3911,9 @@ category-section-mark = Обозначения разрезов
 category-elevation-mark = Обозначения фасадов
 category-callout-mark = Обозначения выносок
 tx-create-view-mark-type = Создание типа обозначения вида
+tx-create-level-head-type = Создать тип отметки уровня
 tx-move-mark = Перемещение обозначения фасада
+tpl-level-head = Отметка уровня
 tpl-mark-section = Обозначение разреза
 tpl-mark-elevation = Обозначение фасада
 

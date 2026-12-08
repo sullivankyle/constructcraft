@@ -3912,7 +3912,9 @@ category-section-mark = Позначки розрізів
 category-elevation-mark = Позначки фасадів
 category-callout-mark = Позначки виносок
 tx-create-view-mark-type = Створити тип позначки виду
+tx-create-level-head-type = Створити тип позначки рівня
 tx-move-mark = Перемістити позначку фасаду
+tpl-level-head = Позначка рівня
 tpl-mark-section = Позначка розрізу
 tpl-mark-elevation = Позначка фасаду
 

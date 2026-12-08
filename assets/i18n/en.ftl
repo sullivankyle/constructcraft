@@ -3911,7 +3911,9 @@ category-section-mark = Section Marks
 category-elevation-mark = Elevation Marks
 category-callout-mark = Callout Marks
 tx-create-view-mark-type = Create View Mark Type
+tx-create-level-head-type = Create Level Head Type
 tx-move-mark = Move Elevation Marker
+tpl-level-head = Level head
 tpl-mark-section = Section mark
 tpl-mark-elevation = Elevation mark
 

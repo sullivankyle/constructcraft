@@ -3911,7 +3911,9 @@ category-section-mark = Schnittmarken
 category-elevation-mark = Ansichtsmarkierungen
 category-callout-mark = Detailmarken
 tx-create-view-mark-type = Ansichtsmarkentyp erstellen
+tx-create-level-head-type = Ebenenkopftyp erstellen
 tx-move-mark = Ansichtsmarke verschieben
+tpl-level-head = Ebenenkopf
 tpl-mark-section = Schnittmarke
 tpl-mark-elevation = Ansichtsmarke
 
