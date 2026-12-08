@@ -42,6 +42,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Wide solid lines in 2D views (cut lines and heavy pen weights, 1.5 points and up) have round ends on screen, as the PDF and SVG exports already do, so two lines meeting at a corner join without a notch.
 
+### Fixed
+
+- Text anchored at its center (a grid's name in its bubble, door and window numbers, stair numbers, callout numbers) sat above its point in SVG, PDF and PNG exports, at the top of a grid bubble; it is now centered on it, as on screen and in DXF.
+
 ## [0.16.0] - 2026-12-02
 
 ### Added

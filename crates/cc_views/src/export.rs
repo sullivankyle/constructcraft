@@ -20,7 +20,9 @@ pub(crate) fn anchor_offsets(anchor: Anchor) -> (f64, f64) {
         Anchor::LeftBottom => (0.28, 0.0),
         Anchor::CenterBottom => (0.28, 0.5),
         Anchor::RightBottom => (0.28, 1.0),
-        Anchor::Center => (-0.35, 0.5),
+        // The baseline half a capital's height (Inter's is 0.727 em) under
+        // the point, so capitals and figures sit centered on it.
+        Anchor::Center => (0.36, 0.5),
     }
 }
 
@@ -1051,6 +1053,31 @@ pub fn to_png_region(drawing: &Drawing2D, paper: DVec2, min: DVec2, max: DVec2, 
 
 #[cfg(test)]
 mod tests {
+    /// The vertical extent (y up, millimeters) of the glyphs of `text` set
+    /// at `pos` with `anchor` on a page 100 mm high.
+    fn glyph_extent(text: &str, pos: DVec2, anchor: Anchor) -> (f64, f64) {
+        let font = skrifa::FontRef::new(INTER).unwrap();
+        let d = glyph_path(&[font], text, pos, 3.0, (anchor, 0.0), crate::TextStyle::default(), 100.0);
+        let numbers: Vec<f64> = d
+            .split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+            .filter(|t| !t.is_empty())
+            .filter_map(|t| t.parse().ok())
+            .collect();
+        let ys: Vec<f64> = numbers.chunks(2).filter(|p| p.len() == 2).map(|p| 100.0 - p[1]).collect();
+        ys.iter().fold((f64::MAX, f64::MIN), |(lo, hi), y| (lo.min(*y), hi.max(*y)))
+    }
+
+    /// A text anchored at its center (a grid's name in its bubble, a door's
+    /// number) has its capitals centered on the point, not above it.
+    #[test]
+    fn centered_text_sits_on_its_point() {
+        for text in ["A", "12", "E"] {
+            let (lo, hi) = glyph_extent(text, DVec2::new(50.0, 50.0), Anchor::Center);
+            let middle = (lo + hi) / 2.0;
+            assert!((middle - 50.0).abs() < 0.15, "{text}: {lo}..{hi}");
+        }
+    }
+
     use super::*;
     use crate::LineStyle;
 
