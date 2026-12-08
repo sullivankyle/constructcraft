@@ -166,6 +166,86 @@ impl Command for MaskingRegionCreate {
     }
 }
 
+/// One region of [`FilledRegionsCreate`].
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RegionArg {
+    /// The curves, closed into loops, as for `filled_region_create`.
+    pub curves: Vec<CurveArg>,
+    /// Filled region type id or name (default: the call's `type`).
+    #[serde(default, rename = "type")]
+    pub type_ref: Option<Ref>,
+    /// Boundary line style or `none` (default: the call's `boundary`).
+    #[serde(default)]
+    pub boundary: Option<String>,
+}
+
+/// Draw several filled regions in one 2D view in one undo step: each of
+/// `regions` is an outline (with openings inside it) as for
+/// `filled_region_create`, so separate islands such as the dots of bars or
+/// the triangles of a section mark are one call. `type` and `boundary`
+/// apply to every region that does not give its own. Nothing is created
+/// when any region is refused; the error says which. Returns the new ids
+/// in order.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FilledRegionsCreate {
+    /// View id or name.
+    pub view: Ref,
+    /// The regions, at least one.
+    pub regions: Vec<RegionArg>,
+    /// Filled region type id or name for every region (default: the project's first).
+    #[serde(default, rename = "type")]
+    pub type_ref: Option<Ref>,
+    /// Boundary line style for every region (a built-in code or a project
+    /// style's name; default `thin`), or `none` for no boundary.
+    #[serde(default)]
+    pub boundary: Option<String>,
+}
+
+/// Most regions one `filled_regions_create` makes.
+pub const MAX_REGIONS: usize = 10_000;
+
+impl Command for FilledRegionsCreate {
+    const NAME: &'static str = "filled_regions_create";
+    const KIND: CommandKind = CommandKind::Edit;
+    fn run(self, s: &mut Session) -> Result<Value> {
+        if self.regions.is_empty() || self.regions.len() > MAX_REGIONS {
+            return Err(EngineError::invalid(format!("give from 1 to {MAX_REGIONS} regions")));
+        }
+        let p = s.project();
+        let (view, level) = region_view(p, &self.view)?;
+        let category = Category::FilledRegion;
+        let boundary_of = |code: Option<&String>| match code {
+            Some(code) => boundary_arg(p, code),
+            None => Ok(Some(LineStyleRef::default())),
+        };
+        let all_boundary = boundary_of(self.boundary.as_ref())?;
+        let all_type = self.type_ref.as_ref().map(|r| refs::type_of(p, category, Some(r))).transpose()?;
+        let mut made = Vec::with_capacity(self.regions.len());
+        for (i, r) in self.regions.iter().enumerate() {
+            let at = |e: EngineError| EngineError::new(e.code, format!("regions[{i}]: {}", e.message));
+            let boundary = match &r.boundary {
+                Some(_) => boundary_of(r.boundary.as_ref()).map_err(at)?,
+                None => all_boundary,
+            };
+            let ty = r.type_ref.as_ref().map(|t| refs::type_of(p, category, Some(t))).transpose().map_err(at)?;
+            made.push((region_of(view, &r.curves, boundary).map_err(at)?, ty.or(all_type)));
+        }
+        let ids = edit(s, t!("tx-create-filled-region"), |e| {
+            // The project's first type, made when there is none, for regions given no type.
+            let fallback = made.iter().any(|(_, ty)| ty.is_none()).then(|| region_type(e, category));
+            let mut ids = Vec::with_capacity(made.len());
+            for (region, ty) in made {
+                let Some(ty) = ty.or(fallback) else { continue };
+                ids.push(add_element(e, level, ty, ElementKind::FilledRegion(region)).0);
+            }
+            Ok(ids)
+        })?;
+        Ok(json!({ "ids": ids }))
+    }
+}
+
 /// Create a filled region type: a foreground pattern over a background
 /// pattern, each with its color (a `solid` pattern fills with its color; a
 /// `none` background leaves the model visible between the pattern lines).

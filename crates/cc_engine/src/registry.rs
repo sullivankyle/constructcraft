@@ -433,6 +433,7 @@ registry![
         line_style::LineStyleSet,
         line_style::LineStyleDelete,
         region::FilledRegionCreate,
+        region::FilledRegionsCreate,
         region::MaskingRegionCreate,
         region::FilledRegionTypeCreate,
         level_mark::LevelMarkCreate,
