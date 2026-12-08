@@ -1,0 +1,63 @@
+(
+  format_version: 1,
+  generator: "ConstructCraft 0.16.0",
+  component: "Section Cut Marker",
+  def: (
+    kind: Detail,
+    params: [],
+    items: [],
+    sheet: [
+      (
+        name: "Piece1",
+        shape: Stroke(
+          points: [
+            (
+              u: "-0.06",
+              v: "0.1",
+            ),
+            (
+              u: "0.06",
+              v: "0.1",
+            ),
+            (
+              u: "0",
+              v: "0",
+            ),
+          ],
+          closed: true,
+          weight: "0.25",
+          fill: Some((0, 0, 0)),
+        ),
+      ),
+      (
+        name: "Piece2",
+        shape: Text(
+          x: "0",
+          y: "0.16",
+          text: "A",
+          size: "0.1",
+          anchor: Center,
+        ),
+      ),
+    ],
+  ),
+  types: [
+    (
+      name: "Section Cut Marker",
+      values: {},
+      info: (
+        type_mark: "",
+        description: "One end of a local section cut: a filled triangle pointing in the looking direction (down, at the origin) under the section\'s letter. Place one at each end of the cut, mirrored or turned to face the same way; change the letter on a copy.",
+        manufacturer: "",
+        model: "",
+        url: "",
+        keynote: "",
+        classification: "",
+        fire_rating: "",
+        comments: "",
+        cost: None,
+      ),
+    ),
+  ],
+  materials: [],
+)
