@@ -1282,6 +1282,11 @@ fn grants(name: &str, schema: &Value, args: &Value) -> Result<Grants, EngineErro
             }
         }
         if ui == "save_path" {
+            // A plugin writes its files beside them first, so the folder must exist.
+            let full = cc_engine::files::lexical(path).map_err(bad)?;
+            if !full.parent().is_some_and(Path::is_dir) {
+                return Err(bad(format!("{text}: the folder does not exist")));
+            }
             grants.grant_write(path).map_err(bad)?;
         } else {
             grants.grant_read(path).map_err(bad)?;

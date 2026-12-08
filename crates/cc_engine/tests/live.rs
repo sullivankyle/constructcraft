@@ -253,6 +253,17 @@ fn exports_and_imports_work_inside_the_allowed_folders() {
     }
     assert!(!outside.join("plan.png").exists());
 
+    // Folders inside an allowed one that do not exist yet are created for the export,
+    // but none are made outside.
+    let deep = allowed.join("_exports").join("plans").join("plan.png");
+    let reply = run_request(&mut s, "view_export", json!({ "view": view, "path": deep, "dpi": 72 }), &extra);
+    assert!(reply.get("error").is_none(), "{reply}");
+    assert!(deep.is_file());
+    let stray = outside.join("_exports").join("plan.png");
+    let reply = run_request(&mut s, "view_export", json!({ "view": view, "path": stray }), &extra);
+    assert_eq!(reply["error"]["code"], "rejected", "{reply}");
+    assert!(!outside.join("_exports").exists());
+
     // An edit reads a picture from an allowed folder, but not from outside.
     std::fs::copy(allowed.join("plan.png"), outside.join("plan.png")).unwrap();
     let depth = s.doc.undo_depth();

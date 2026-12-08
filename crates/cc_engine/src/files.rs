@@ -14,7 +14,9 @@
 //! Paths are compared by a key: the canonical path of a file to read (it
 //! must exist), and the canonical folder plus the file name of a file to
 //! write (the canonical path when it exists), so `a/../b.idf`, `./b.idf` and
-//! an absolute spelling are the same file.
+//! an absolute spelling are the same file. A file to write may be in folders
+//! that do not exist yet (its key is the nearest folder that exists plus the
+//! names after it); `require_write` creates them once the write is allowed.
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
@@ -242,10 +244,22 @@ pub fn write_key(path: &Path) -> Result<PathBuf, String> {
         }
         return Ok(real);
     }
-    let name = full.file_name().ok_or_else(|| format!("{shown}: no file name"))?;
-    let parent = full.parent().ok_or_else(|| format!("{shown}: no folder"))?;
-    let folder = parent.canonicalize().map_err(|e| format!("{}: {e}", parent.display()))?;
-    Ok(folder.join(name))
+    full.file_name().ok_or_else(|| format!("{shown}: no file name"))?;
+    // Folders that do not exist yet are created on writing: resolve the
+    // nearest one that exists and keep the missing names after it.
+    let mut missing = Vec::new();
+    let mut folder = full.as_path();
+    loop {
+        let name = folder.file_name().ok_or_else(|| format!("{shown}: no folder"))?;
+        missing.push(name.to_os_string());
+        folder = folder.parent().ok_or_else(|| format!("{shown}: no folder"))?;
+        if let Ok(real) = folder.canonicalize() {
+            if !real.is_dir() {
+                return Err(format!("{} is not a folder", folder.display()));
+            }
+            return Ok(missing.iter().rev().fold(real, |path, name| path.join(name)));
+        }
+    }
 }
 
 /// The extension of `path`, lowercase (empty when it has none).
@@ -268,7 +282,12 @@ mod tests {
         let new = dir.join("sub").join("..").join("new.idf");
         assert_eq!(write_key(&new).unwrap(), write_key(&dir.join("new.idf")).unwrap());
         assert!(read_key(&dir.join("missing.txt")).is_err());
-        assert!(write_key(&dir.join("missing").join("x.idf")).is_err());
+        assert_eq!(
+            write_key(&dir.join("new").join("deeper").join("x.idf")).unwrap(),
+            read_key(&file).unwrap().with_file_name("new").join("deeper").join("x.idf"),
+            "missing folders are kept after the nearest one that exists"
+        );
+        assert!(write_key(&file.join("x.idf")).is_err(), "a file is not a folder");
         assert!(write_key(&dir.join("sub")).is_err());
         assert!(write_key(Path::new("")).is_err());
         let _ = std::fs::remove_dir_all(&dir);
@@ -307,6 +326,7 @@ mod tests {
         assert!(g.may_read(&dir.join("sub").join("in.png")));
         assert!(g.may_write(&dir.join("sub").join("new.pdf")));
         assert!(g.may_write(&dir.join("sub").join("..").join("new.pdf")));
+        assert!(g.may_write(&dir.join("_exports").join("x.png")), "a folder not made yet");
         assert!(!g.may_write(&dir.join("model.ccad")), "protected");
         assert!(g.may_read(&dir.join("model.ccad")), "protected files can still be read");
         assert!(!g.may_read(&outside.join("out.png")));
