@@ -3985,7 +3985,9 @@ category-section-mark = 剖面标记
 category-elevation-mark = 立面标记
 category-callout-mark = 详图索引标记
 tx-create-view-mark-type = 创建视图标记类型
+tx-create-level-head-type = 创建标高符号类型
 tx-move-mark = 移动立面标记
+tpl-level-head = 标高符号
 tpl-mark-section = 剖面标记
 tpl-mark-elevation = 立面标记
 

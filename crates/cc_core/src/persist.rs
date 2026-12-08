@@ -29,7 +29,8 @@ use std::path::Path;
 /// 45: a tag placement's `shown` (an element tagged with the Tag tool), which older builds would drop.
 /// 46: a detail line's `start_symbol` and `end_symbol`, which older builds would drop.
 /// 47: a dimension's `text.replace` (text shown in place of its value), which older builds would drop.
-pub const FORMAT_VERSION: u32 = 47;
+/// 48: level head types (`TypeData::LevelHead`) and a view's `level_head_type`, which older builds cannot read or would drop.
+pub const FORMAT_VERSION: u32 = 48;
 
 /// Largest project file read, bytes (pictures and textures are kept in it).
 pub const MAX_FILE_BYTES: u64 = 1 << 30;

@@ -107,3 +107,77 @@ fn deleting_a_level_drops_its_heads() {
     run(&mut s, "level_delete", json!({"level": level.0}));
     assert!(s.project().view(view).unwrap().level_heads.is_empty());
 }
+
+/// Fills drawn in `view` that belong to no element (the level heads' are the only ones here).
+fn loose_fills(s: &mut Session, view: ViewId) -> usize {
+    let d = s.drawing(view).unwrap();
+    d.prims.iter().filter(|p| matches!(p, Prim::Fill { element: None, .. })).count()
+}
+
+#[test]
+fn a_level_head_type_draws_a_target_without_the_sign() {
+    let mut s = Session::default();
+    let view = elevation(&mut s);
+    run(&mut s, "units_set", json!({"preset": "imperial"}));
+    let ground = s.project().levels.iter().find(|l| l.elevation.abs() < 1e-9).unwrap().id;
+    run(&mut s, "level_set", json!({"level": ground.0, "name": "T.O. DECK"}));
+    // By default: a triangle, the elevation with its sign.
+    let shown = texts(&mut s, view);
+    assert!(shown.iter().any(|t| t == "T.O. DECK") && shown.iter().any(|t| t == "+0'-0\""), "{shown:?}");
+    let fills = loose_fills(&mut s, view);
+
+    let made = run(
+        &mut s,
+        "level_head_type_create",
+        json!({"name": "Target", "style": {"symbol": "Target", "show_sign": false, "layout": "Above"}}),
+    );
+    let id = made["id"].as_u64().unwrap();
+    // The project's first level head type applies to every elevation.
+    let shown = texts(&mut s, view);
+    assert!(shown.iter().any(|t| t == "T.O. DECK") && shown.iter().any(|t| t == "0'-0\""), "{shown:?}");
+    assert!(!shown.iter().any(|t| t.starts_with('+')), "{shown:?}");
+    // Each head's target fills two quarters.
+    let heads = s.project().levels.len();
+    assert_eq!(loose_fills(&mut s, view), fills + 2 * heads);
+    // The name sits over the elevation, both above the line.
+    let d = s.drawing(view).unwrap();
+    let at = |text: &str| {
+        d.prims
+            .iter()
+            .find_map(|p| match p {
+                Prim::Text { text: t, pos, .. } if t == text => Some(*pos),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let line_y = d.levels.iter().find(|l| l.level == ground).unwrap().a.y;
+    let (name, value) = (at("T.O. DECK"), at("0'-0\""));
+    assert!(name.y > value.y && value.y > line_y, "{name} {value} {line_y}");
+
+    // A view takes another type by name; type_set changes it; null goes back to the first.
+    let other = run(&mut s, "level_head_type_create", json!({"style": {"symbol": "None"}}));
+    run(&mut s, "view_set", json!({"view": view.0, "level_head_type": other["name"]}));
+    assert_eq!(run(&mut s, "view_get", json!({"view": view.0}))["level_head_type"]["id"], other["id"]);
+    assert_eq!(loose_fills(&mut s, view), fills);
+    run(&mut s, "view_set", json!({"view": view.0, "level_head_type": null}));
+    assert_eq!(loose_fills(&mut s, view), fills + 2 * heads);
+    run(&mut s, "type_set", json!({"type": id, "params": {"style": {"symbol": "Circle"}}}));
+    assert_eq!(loose_fills(&mut s, view), fills);
+
+    // Bad sizes, a symbol that is no detail component and a plan are refused.
+    assert!(s.execute("level_head_type_create", json!({"style": {"name_size": 0.0}})).is_err());
+    assert!(s.execute("level_head_type_create", json!({"style": {"symbol": {"Component": id}}})).is_err());
+    assert!(s.execute("type_set", json!({"type": id, "params": {"style": {"symbol_size": 1e6}}})).is_err());
+    let plan = run(&mut s, "views_list", json!({"category": "floor_plan"}))[0]["id"].clone();
+    assert!(s.execute("view_set", json!({"view": plan, "level_head_type": id})).is_err());
+
+    // Kept in the file.
+    let path = std::env::temp_dir().join(format!("ccad-level-head-type-{}.ccad", std::process::id()));
+    run(&mut s, "view_set", json!({"view": view.0, "level_head_type": id}));
+    run(&mut s, "project_save", json!({"path": path}));
+    let mut back = Session::default();
+    run(&mut back, "project_open", json!({"path": path}));
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(run(&mut back, "view_get", json!({"view": view.0}))["level_head_type"]["id"], id);
+    assert_eq!(run(&mut back, "type_get", json!({"type": id}))["params"]["style"]["symbol"], "Circle");
+}

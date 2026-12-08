@@ -426,6 +426,11 @@ pub struct ViewSet {
     /// project's first of the kind (see `view_mark_type_create`).
     #[serde(default, deserialize_with = "refs::nullable", skip_serializing_if = "Option::is_none")]
     pub mark_type: Option<Option<Ref>>,
+    /// Elevations and sections: the level head type (id or name) their
+    /// levels' heads are drawn with, or `null` for the project's first (see
+    /// `level_head_type_create`).
+    #[serde(default, deserialize_with = "refs::nullable", skip_serializing_if = "Option::is_none")]
+    pub level_head_type: Option<Option<Ref>>,
     /// Show the reinforcement: in a floor plan, elevation or section, every bar within the
     /// view's range drawn over the model (bars the cut plane crosses as dots as wide as the
     /// bar, the rest as thin lines, up to the plan's level below or the section's depth); in a
@@ -595,6 +600,11 @@ impl Command for ViewSet {
         {
             super::view_range::check_order(p, &r, (*level, *cut_height), &view.name)?;
         }
+        let level_head_type = self
+            .level_head_type
+            .as_ref()
+            .map(|r| super::level_heads::apply_level_head_type(p, &view, r.as_ref()))
+            .transpose()?;
         // Properties the view's template controls stay as the template has them.
         if let Some(t) = view.template.and_then(|t| p.template(t)) {
             let mut new = view.clone();
@@ -666,6 +676,9 @@ impl Command for ViewSet {
             }
             if let Some(mark_type) = mark_type {
                 v.mark_type = mark_type;
+            }
+            if let Some(level_head_type) = level_head_type {
+                v.level_head_type = level_head_type;
             }
             if let Some(on) = self.rebar {
                 match &mut v.kind {

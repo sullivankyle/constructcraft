@@ -3985,7 +3985,9 @@ category-section-mark = Znaczniki przekrojów
 category-elevation-mark = Znaczniki elewacji
 category-callout-mark = Znaczniki detali
 tx-create-view-mark-type = Utwórz typ znacznika widoku
+tx-create-level-head-type = Utwórz typ główki poziomu
 tx-move-mark = Przesuń znacznik elewacji
+tpl-level-head = Główka poziomu
 tpl-mark-section = Znacznik przekroju
 tpl-mark-elevation = Znacznik elewacji
 

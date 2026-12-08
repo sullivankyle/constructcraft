@@ -726,6 +726,7 @@ impl<'a> EditCtx<'a> {
                     || !v.mark_offsets.is_empty()
                     || !v.level_heads.is_empty()
                     || v.range.is_some()
+                    || v.level_head_type.is_some()
             })
             .filter_map(|v| {
                 let mut new = v.clone();
@@ -747,6 +748,8 @@ impl<'a> EditCtx<'a> {
                 if let Some(range) = &mut new.range {
                     range.repair(|l| level_ids.contains(&l));
                 }
+                // Level head types deleted go.
+                crate::level_head::repair_view_level_head_type(&mut new, &p.types);
                 (new != *v).then_some((v.id, new))
             })
             .collect();

@@ -411,6 +411,7 @@ registry![
         tags::FittingTagSet,
         tags::FittingTags,
         view_marks::ViewMarkTypeCreate,
+        level_heads::LevelHeadTypeCreate,
         view_marks::MarkMove,
         annotate::DimensionChainCreate,
         annotate::DimensionOrdinateCreate,

@@ -136,6 +136,8 @@ pub fn view(state: &mut AppState, id: ViewId, key: Option<u64>, f: impl FnOnce(&
                 .collect()
         }),
         mark_type: (new.mark_type != old.mark_type).then(|| new.mark_type.map(|t| Ref::Id(t.0))),
+        level_head_type: (new.level_head_type != old.level_head_type)
+            .then(|| new.level_head_type.map(|t| Ref::Id(t.0))),
         rebar: (new.rebar != old.rebar).then_some(new.rebar),
         fitting_tags: (new.fitting_tags != old.fitting_tags).then_some(new.fitting_tags),
         range: (new.range != old.range).then(|| new.range.as_ref().map(cc_engine::commands::view_range::range_arg)),
