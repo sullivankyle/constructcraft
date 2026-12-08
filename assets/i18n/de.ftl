@@ -3003,6 +3003,7 @@ prop-dim-prefix = Präfix
 prop-dim-suffix = Suffix
 prop-dim-text-above = Text oben
 prop-dim-text-below = Text unten
+prop-dim-text-replace = Text ersetzen
 prop-dim-opaque-text = Deckender Texthintergrund
 
 # Detail components

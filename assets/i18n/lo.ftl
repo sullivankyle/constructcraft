@@ -3005,6 +3005,7 @@ prop-dim-prefix = ຄຳນຳໜ້າ
 prop-dim-suffix = ຄຳຕໍ່ທ້າຍ
 prop-dim-text-above = ຂໍ້ຄວາມດ້ານເທິງ
 prop-dim-text-below = ຂໍ້ຄວາມດ້ານລຸ່ມ
+prop-dim-text-replace = ແທນທີ່ດ້ວຍຂໍ້ຄວາມ
 prop-dim-opaque-text = ພື້ນຫຼັງຂໍ້ຄວາມທຶບ
 
 # Detail components

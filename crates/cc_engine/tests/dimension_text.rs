@@ -1,6 +1,7 @@
 //! A dimension's own text: a prefix and a suffix around its value (outside
 //! its type's), a line above the value and a line below the dimension line,
-//! set through `element_set` and kept in the file.
+//! and text shown in place of its value, set through `element_set` and
+//! kept in the file.
 
 // Test helpers outside #[test] functions may fail loudly.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -62,4 +63,24 @@ fn a_dimension_shows_its_own_text_and_keeps_it() {
     run(&mut back, "project_open", json!({"path": path}));
     let _ = std::fs::remove_file(&path);
     assert_eq!(run(&mut back, "element_get", json!({"id": id}))["params"]["text"]["above"], "CLEAR");
+}
+
+#[test]
+fn replace_draws_text_and_no_number() {
+    let mut s = Session::default();
+    let plan = run(&mut s, "views_list", json!({"category": "floor_plan"}))[0]["id"].as_u64().unwrap();
+    let dim = run(&mut s, "dimension_create", json!({"view": plan, "a": [0.0, 0.0], "b": [4.0, 0.0], "offset": 1.0}));
+    let id = dim["id"].as_u64().unwrap();
+    run(&mut s, "element_set", json!({"id": id, "params": {"text": {"replace": "EQ"}}}));
+    let texts = texts_of(&mut s, plan, id);
+    assert_eq!(texts, vec!["EQ".to_string()]);
+    assert!(!texts[0].chars().any(|c| c.is_ascii_digit()));
+    // Its own prefix and suffix still wrap the replacement.
+    run(&mut s, "element_set", json!({"id": id, "params": {"text": {"prefix": "5", "suffix": "SPCS"}}}));
+    assert_eq!(texts_of(&mut s, plan, id), vec!["5 EQ SPCS".to_string()]);
+    // Cleared, the measured value comes back.
+    run(&mut s, "element_set", json!({"id": id, "params": {"text": {"replace": "", "prefix": "", "suffix": ""}}}));
+    assert!(texts_of(&mut s, plan, id)[0].chars().any(|c| c.is_ascii_digit()));
+    // Two lines are refused.
+    assert!(s.execute("element_set", json!({"id": id, "params": {"text": {"replace": "A\nB"}}})).is_err());
 }

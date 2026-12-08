@@ -140,10 +140,12 @@ fn dimension_lock_row(ui: &mut Ui, state: &mut AppState, id: ElementId, d: &cc_c
 }
 
 /// A dimension's own text: prefix and suffix around its value, a line
-/// above it and a line below the dimension line (`DimensionText`).
+/// above it, a line below the dimension line and text in place of the
+/// value (`DimensionText`).
 fn dimension_text_rows(ui: &mut Ui, state: &mut AppState, id: ElementId, d: &cc_core::Dimension) {
     type Field = fn(&mut cc_core::DimensionText) -> &mut String;
-    let fields: [(String, &str, Field); 4] = [
+    let fields: [(String, &str, Field); 5] = [
+        (t!("prop-dim-text-replace"), "dim-text-replace", |t| &mut t.replace),
         (t!("prop-dim-prefix"), "dim-text-prefix", |t| &mut t.prefix),
         (t!("prop-dim-suffix"), "dim-text-suffix", |t| &mut t.suffix),
         (t!("prop-dim-text-above"), "dim-text-above", |t| &mut t.above),

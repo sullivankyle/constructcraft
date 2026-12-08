@@ -737,6 +737,7 @@ mod tests {
             suffix: "VIF".into(),
             above: "CLEAR".into(),
             below: "TYP.".into(),
+            ..Default::default()
         };
         let style = DimensionStyle { prefix: "~".into(), opaque_text: true, ..DimensionStyle::default() };
         let layout = dimension_layout(&d, 100, &style).unwrap();
@@ -763,6 +764,19 @@ mod tests {
         let mut plain = Drawing2D::default();
         draw_dimension(&mut plain, &dimension_layout(&d, 100, &style).unwrap(), &style, 2.5, 100, None);
         assert_eq!(plain.prims.iter().filter(|p| matches!(p, Prim::Text { .. })).count(), 1);
+    }
+
+    #[test]
+    fn replace_shows_text_in_place_of_the_value() {
+        let mut d = dim((0.0, 0.0), (4.0, 0.0), 1.0, DimensionKind::Linear { dir: DVec2::X });
+        d.text = cc_core::DimensionText { replace: "EQ".into(), suffix: "TYP.".into(), ..Default::default() };
+        let style = DimensionStyle { prefix: "~".into(), ..DimensionStyle::default() };
+        // The value and the type's prefix give way; the dimension's own suffix stays.
+        assert_eq!(dimension_layout(&d, 100, &style).unwrap().text, "EQ TYP.");
+        d.text.replace = " \n".into();
+        assert_eq!(d.text.repair(), 1);
+        assert!(d.text.replace.is_empty());
+        assert_eq!(dimension_layout(&d, 100, &style).unwrap().text, format!("~{} TYP.", format::meters(4.0)));
     }
 
     #[test]

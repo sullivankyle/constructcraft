@@ -3003,6 +3003,7 @@ prop-dim-prefix = 前綴
 prop-dim-suffix = 後綴
 prop-dim-text-above = 上方文字
 prop-dim-text-below = 下方文字
+prop-dim-text-replace = 以文字取代
 prop-dim-opaque-text = 文字背景不透明
 
 # Detail components
