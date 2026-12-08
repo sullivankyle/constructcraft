@@ -547,6 +547,7 @@ fn draw_masses(d: &mut Drawing2D, project: &Project, geom: &ModelGeometry, level
                 angle: 0.0,
                 element: Some(*id),
                 color: None,
+                style: crate::TextStyle::default(),
             });
         }
     }

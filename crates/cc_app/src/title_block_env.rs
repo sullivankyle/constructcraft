@@ -768,7 +768,7 @@ fn piece_props(ui: &mut Ui, state: &mut AppState, def: &ComponentDef, index: usi
             }
         }
     }
-    if let SheetShape::Text { x, y, text, size, anchor, rotation } = &item.shape {
+    if let SheetShape::Text { x, y, text, size, anchor, rotation, .. } = &item.shape {
         text_props(ui, state, def, index, [x, y, size, rotation], text, *anchor);
     }
     // A picture's place and size (its bytes are never patched).
@@ -1109,6 +1109,7 @@ pub fn place_text(state: &mut AppState, planes: &[SheetPlane], at: DVec2) {
         size: None,
         anchor: None,
         rotation: None,
+        format: None,
     };
     let command = ComponentSheetPieceAdd {
         type_ref: crate::component_env::type_ref(state),
@@ -2116,6 +2117,7 @@ mod tests {
                 size: 5.0,
                 anchor: TextAnchor::Right,
                 rotation_deg: 0.0,
+                format: Default::default(),
             }],
             ..Default::default()
         };

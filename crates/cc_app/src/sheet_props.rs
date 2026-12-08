@@ -277,6 +277,7 @@ mod tests {
             size: None,
             anchor: None,
             rotation: None,
+            format: None,
         };
         state
             .session

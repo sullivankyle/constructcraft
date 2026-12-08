@@ -1,16 +1,24 @@
 //! Text notes and their leaders. Sizes are paper millimeters converted with
 //! the view scale, like the other annotations; text widths are estimated
 //! from the character count (the same estimate wraps multiline text, places
-//! leaders and makes the text clickable).
+//! leaders and makes the text clickable). A note's type can format it
+//! ([`TextFormat`]): bold, italic and the letters' width go to the text
+//! primitives; underlines, line spacing and tab stops are laid out here, a
+//! tab moving the text after it to the next stop, measured with the
+//! drawings' font.
 
 use crate::drawing::Anchor;
-use crate::{Drawing2D, LineStyle};
-use cc_core::{ElementId, ElementKind, Leader, LeaderSymbol, Project, TextNote, TypeData, ViewId};
+use crate::{Drawing2D, LineStyle, TextStyle};
+use cc_core::{ElementId, ElementKind, Leader, LeaderSymbol, Project, TextFormat, TextNote, TypeData, ViewId};
 use glam::DVec2;
 
 /// Average character width and line height, as fractions of the text size.
 const CHAR_WIDTH: f64 = 0.6;
 const LINE_HEIGHT: f64 = 1.6;
+/// How far below the baseline underlines run, as a fraction of the text size.
+const UNDERLINE: f64 = 0.12;
+/// The ink of text in exports (the gray they write text in).
+const TEXT_INK: u8 = 20;
 /// Fill of leader symbols.
 const SYMBOL_FILL: [u8; 4] = [40, 40, 40, 255];
 /// Nearly invisible fill that makes the text clickable.
@@ -27,7 +35,8 @@ pub fn wrap(text: &str, size: f64, width: Option<f64>) -> Vec<String> {
             continue;
         };
         let mut line = String::new();
-        for word in paragraph.split_whitespace() {
+        // Words are split at spaces only, so tabs stay where they are.
+        for word in paragraph.split(' ').filter(|w| !w.is_empty()) {
             let mut word: Vec<char> = word.chars().collect();
             // Split words that do not fit on a line of their own.
             while word.len() > max {
@@ -76,11 +85,100 @@ impl TextLayout {
 
 /// Layout of `note` with text of `size` paper millimeters at `scale`.
 pub fn text_layout(note: &TextNote, size: f64, scale: u32) -> TextLayout {
+    text_layout_with(note, size, &TextFormat::default(), scale)
+}
+
+/// The pieces of a line between its tabs, each with where it starts (paper
+/// millimeters from the note's left side) and its width.
+pub fn tab_segments(line: &str, size: f64, format: &TextFormat) -> Vec<(f64, String, f64)> {
+    let wide = TextStyle { width_factor: format.width_factor, ..TextStyle::default() }.width();
+    let mut out = Vec::new();
+    let mut x = 0.0;
+    for (i, part) in line.split('\t').enumerate() {
+        if i > 0 {
+            x = format.next_stop(x, size);
+        }
+        let width = crate::export::text_advance(part, size) * wide;
+        out.push((x, part.to_string(), width));
+        x += width;
+    }
+    out
+}
+
+/// Draw one line of text `size` paper millimeters high at `at`, anchored
+/// and turned `angle` radians, as `format` says: its letters' style, a tab
+/// moving what follows to the next stop, and an underline. `k` is the
+/// drawing's units per paper millimeter.
+#[allow(clippy::too_many_arguments)]
+pub fn formatted_line(
+    d: &mut Drawing2D,
+    at: DVec2,
+    line: &str,
+    size: f64,
+    k: f64,
+    (anchor, angle): (Anchor, f64),
+    format: &TextFormat,
+    id: Option<ElementId>,
+) {
+    let style = TextStyle { bold: format.bold, italic: format.italic, width_factor: format.width_factor };
+    if !line.contains('\t') && !format.underline {
+        d.styled_text(at, line, size, (anchor, angle), id, None, style);
+        return;
+    }
+    let segments = tab_segments(line, size, format);
+    let total = segments.last().map_or(0.0, |(x, _, w)| x + w);
+    // Where the line starts and its baseline, from its anchor.
+    let along = DVec2::from_angle(angle);
+    let up = along.perp();
+    let start = match anchor {
+        Anchor::LeftBottom => 0.0,
+        Anchor::CenterBottom | Anchor::Center => total / 2.0,
+        Anchor::RightBottom => total,
+    };
+    // The baseline, from the anchor point, as the exports set the text.
+    let baseline = -crate::export::anchor_offsets(anchor).0 * size;
+    for (x, text, width) in segments {
+        if text.trim().is_empty() {
+            continue;
+        }
+        let left = at + along * ((x - start) * k);
+        if anchor == Anchor::Center {
+            d.styled_text(left + along * (width / 2.0 * k), text, size, (Anchor::Center, angle), id, None, style);
+        } else {
+            d.styled_text(left, text, size, (Anchor::LeftBottom, angle), id, None, style);
+        }
+        if format.underline {
+            let below = left + up * ((baseline - UNDERLINE * size) * k);
+            d.line_pen(below, below + along * (width * k), LineStyle::Annotation, Some(underline_pen(size)), id);
+        }
+    }
+}
+
+/// The pen of an underline: the text's ink, its weight following the text's size.
+fn underline_pen(size: f64) -> crate::Pen {
+    crate::Pen { color: Some([TEXT_INK; 3]), weight: Some(size * 0.07), ..Default::default() }
+}
+
+/// The width of a line, paper millimeters: the estimate of its characters,
+/// or where its last tab segment ends.
+fn line_width(line: &str, size: f64, format: &TextFormat) -> f64 {
+    let wide = TextStyle { width_factor: format.width_factor, ..TextStyle::default() }.width();
+    let estimate = line.chars().count() as f64 * size * CHAR_WIDTH * wide;
+    if line.contains('\t') {
+        tab_segments(line, size, format).last().map_or(estimate, |(x, _, w)| x + w)
+    } else {
+        estimate
+    }
+}
+
+/// [`text_layout`] of a note whose type formats it as `format` says.
+pub fn text_layout_with(note: &TextNote, size: f64, format: &TextFormat, scale: u32) -> TextLayout {
     let k = scale as f64 / 1000.0;
     let lines = wrap(&note.text, size, note.width);
-    let longest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f64;
-    let width = note.width.unwrap_or(longest * size * CHAR_WIDTH).max(size * CHAR_WIDTH);
-    let height = lines.len().max(1) as f64 * size * LINE_HEIGHT;
+    let longest = lines.iter().map(|l| line_width(l, size, format)).fold(0.0, f64::max);
+    let width = note.width.unwrap_or(longest).max(size * CHAR_WIDTH);
+    let spacing = LINE_HEIGHT * format.line_spacing;
+    let height = (lines.len().max(1) as f64 - 1.0) * size * spacing + size * LINE_HEIGHT;
     let angle = note.rotation_deg.to_radians();
     let rot = DVec2::from_angle(angle);
     // Local paper millimeters (x right, y up from the top left) to the view.
@@ -90,7 +188,7 @@ pub fn text_layout(note: &TextNote, size: f64, scale: u32) -> TextLayout {
         lines: lines
             .into_iter()
             .enumerate()
-            .map(|(i, text)| (at(0.0, -(i as f64 * LINE_HEIGHT + 1.25) * size), text))
+            .map(|(i, text)| (at(0.0, -(i as f64 * spacing + 1.25) * size), text))
             .collect(),
         angle,
         size,
@@ -197,13 +295,26 @@ pub fn symbol_at(
 
 /// Draw a note: its text, a clickable area and its leaders.
 pub fn draw_note(d: &mut Drawing2D, note: &TextNote, size: f64, scale: u32, id: Option<ElementId>) {
-    let layout = text_layout(note, size, scale);
+    draw_note_with(d, note, size, &TextFormat::default(), scale, id);
+}
+
+/// [`draw_note`] of a note whose type formats it as `format` says.
+pub fn draw_note_with(
+    d: &mut Drawing2D,
+    note: &TextNote,
+    size: f64,
+    format: &TextFormat,
+    scale: u32,
+    id: Option<ElementId>,
+) {
+    let layout = text_layout_with(note, size, format, scale);
     if let Some(id) = id {
         d.fill(layout.outline.to_vec(), PICK_AREA, Some(id));
     }
+    let k = scale as f64 / 1000.0;
     for (pos, line) in &layout.lines {
         if !line.is_empty() {
-            d.tag_text(*pos, line.clone(), size, Anchor::LeftBottom, layout.angle, id);
+            formatted_line(d, *pos, line, size, k, (Anchor::LeftBottom, layout.angle), format, id);
         }
     }
     for leader in &note.leaders {
@@ -212,6 +323,14 @@ pub fn draw_note(d: &mut Drawing2D, note: &TextNote, size: f64, scale: u32, id: 
         if let [.., from, end] = pts.as_slice() {
             leader_symbol(d, leader.symbol, *from, *end, size, scale, id);
         }
+    }
+}
+
+/// The format of a note's type (the default for any other type).
+pub fn note_format(project: &Project, type_id: cc_core::ElementTypeId) -> TextFormat {
+    match project.element_type(type_id).map(|t| &t.data) {
+        Some(TypeData::Text { format, .. }) => format.clone(),
+        _ => TextFormat::default(),
     }
 }
 
@@ -228,7 +347,8 @@ pub fn notes(d: &mut Drawing2D, project: &Project, view: ViewId, scale: u32) {
     for e in project.elements.values() {
         let ElementKind::Text(note) = &e.kind else { continue };
         if note.view == view {
-            draw_note(d, note, note_size(project, e.type_id), scale, Some(e.id));
+            let format = note_format(project, e.type_id);
+            draw_note_with(d, note, note_size(project, e.type_id), &format, scale, Some(e.id));
         }
     }
 }

@@ -123,11 +123,21 @@ pub fn draw_pieces(
         };
         let lines: Vec<&str> = t.text.lines().collect();
         // One line down is 1.5 text heights, across the text's direction (meters).
-        let step = DVec2::from_angle(angle).perp() * (-1.5 * t.size * place.scale);
+        let step = DVec2::from_angle(angle).perp() * (-1.5 * t.size * place.scale * t.format.line_spacing);
         let first = if mid { -step * ((lines.len() as f64 - 1.0) / 2.0) } else { DVec2::ZERO };
         let at = to(t.position);
         for (i, line) in lines.iter().enumerate().filter(|(_, l)| !l.is_empty()) {
-            d.tag_text(at + first + step * i as f64, *line, size, anchor, angle, id);
+            let k = 1.0 / paper;
+            crate::notes::formatted_line(
+                d,
+                at + first + step * i as f64,
+                line,
+                size,
+                k,
+                (anchor, angle),
+                &t.format,
+                id,
+            );
         }
     }
 }
@@ -241,6 +251,7 @@ mod tests {
                 size: "0.1".into(),
                 anchor: TextAnchor::Left,
                 rotation: String::new(),
+                format: Default::default(),
             },
         };
         let nested = SheetItem {

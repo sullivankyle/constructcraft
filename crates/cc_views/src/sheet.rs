@@ -142,11 +142,12 @@ fn draw_title_block(d: &mut Drawing2D, pieces: &SheetPieces, expand: &dyn Fn(&st
         };
         let lines: Vec<&str> = text.lines().collect();
         // One line down, 1.5 text heights, across the text's direction.
-        let step = DVec2::from_angle(angle).perp() * (-1.5 * t.size);
+        let step = DVec2::from_angle(angle).perp() * (-1.5 * t.size * t.format.line_spacing);
         // Centered text is centered as a block; the others hang down from the first line.
         let first = if mid { -step * ((lines.len() as f64 - 1.0) / 2.0) } else { DVec2::ZERO };
         for (i, line) in lines.iter().enumerate().filter(|(_, l)| !l.is_empty()) {
-            d.text_at(t.position + first + step * i as f64, *line, t.size, anchor, angle);
+            let at = t.position + first + step * i as f64;
+            crate::notes::formatted_line(d, at, line, t.size, 1.0, (anchor, angle), &t.format, None);
         }
     }
 }
@@ -195,6 +196,7 @@ mod tests {
                         size: "5".into(),
                         anchor: TextAnchor::Right,
                         rotation: String::new(),
+                        format: Default::default(),
                     },
                 },
             ],

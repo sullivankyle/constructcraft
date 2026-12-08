@@ -133,6 +133,11 @@ pub(crate) fn type_out(s: &Session, id: ElementTypeId) -> Value {
 /// null or left out: up to the wall's top). Floors and roofs take neither.
 /// Changing a component's definition updates every type of that component,
 /// each keeping its own parameter values.
+/// A text type takes `format`: `bold`, `italic`, `underline`, `width_factor`
+/// (the letters' width, 0.2 to 5; 0.8 condenses them), `line_spacing` (times
+/// the normal 1.6 text heights, 0.5 to 5) and `tab_stops` (paper millimeters
+/// from the note's left side, increasing; a tab in the text moves to the next
+/// one, and past the last every four text heights).
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TypeSet {
@@ -173,6 +178,11 @@ impl Command for TypeSet {
         if let Some(d) = &data {
             super::pipes::check_size(p, d)?;
             check_layer_extents(d)?;
+            if let TypeData::Text { format, .. } = d
+                && let Some(problem) = format.problem()
+            {
+                return Err(EngineError::invalid(format!("format: {problem}")));
+            }
         }
         // A new roof covering brings the framing it usually lies on, if none was chosen.
         if let (

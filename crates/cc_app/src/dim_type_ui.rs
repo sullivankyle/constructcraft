@@ -125,7 +125,7 @@ pub fn type_sections(ui: &mut Ui, state: &mut AppState, ty: &ElementType) {
 /// symbol new leaders get; nothing for other types. A larger text (a title
 /// of 5, 7 or 10 mm) is a duplicated type with another size.
 pub fn text_type_sections(ui: &mut Ui, state: &mut AppState, ty: &ElementType) {
-    let TypeData::Text { size, symbol } = &ty.data else { return };
+    let TypeData::Text { size, symbol, .. } = &ty.data else { return };
     let (mut size, mut symbol) = (*size, *symbol);
     let mut edits = Edits::default();
     section(ui, "type-text", t!("section-text"), |ui| {
@@ -148,7 +148,7 @@ pub fn text_type_sections(ui: &mut Ui, state: &mut AppState, ty: &ElementType) {
     if edits.changed {
         let key = crate::properties::key((ty.id, "text-type"));
         crate::engine_edit::element_type(state, ty.id, Some(key), |t| {
-            if let TypeData::Text { size: s, symbol: y } = &mut t.data {
+            if let TypeData::Text { size: s, symbol: y, .. } = &mut t.data {
                 (*s, *y) = (size, symbol);
             }
         });
