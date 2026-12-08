@@ -562,6 +562,24 @@ fn the_example_plugin_passes_its_tests() {
     assert_eq!(out.lines().count(), 2, "one test and the summary: {out}");
 }
 
+/// The weld symbols plugin (`plugins/weld_symbols`) passes its tests: a
+/// fillet on both sides draws the reference line, two triangles and sizes.
+#[test]
+fn the_weld_symbols_plugin_passes_its_tests() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../plugins/weld_symbols");
+    let (code, out, err) = ccad_text(&["plugins", "test", folder]);
+    assert_eq!(
+        code, 0,
+        "{out}
+{err}"
+    );
+    assert!(
+        out.contains("PASS weld_symbols_test.lua::test_a_fillet_on_both_sides_draws_the_line_two_triangles_and_sizes"),
+        "{out}"
+    );
+    assert!(out.trim_end().ends_with("3 passed, 0 failed"), "{out}");
+}
+
 #[test]
 fn plugin_tests_report_failures_with_exit_codes() {
     let dir = std::env::temp_dir().join(format!("ccad-cli-{}-plugin-tests", std::process::id()));
