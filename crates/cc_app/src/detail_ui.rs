@@ -314,6 +314,8 @@ fn create_shaped(
         curves: curves.iter().map(CurveArg::of).collect(),
         style: Some(style.code(&state.project().line_styles)),
         offset: (offset != 0.0).then_some(offset),
+        start_symbol: None,
+        end_symbol: None,
         radius: (radius > 0.0).then_some(radius),
     };
     if let Some(out) = crate::actions::run_command(state, command) {
@@ -687,11 +689,11 @@ mod tests {
     #[test]
     fn detail_lines_are_found_near_a_point() {
         assert!(DetailOptions::default().chain && DRAWS.contains(&DetailOptions::default().draw));
-        let line = DetailLine {
-            view: ViewId(1),
-            curve: SketchCurve::Line { a: DVec2::ZERO, b: DVec2::new(2.0, 0.0) },
-            style: LineStyleRef::default(),
-        };
+        let line = DetailLine::new(
+            ViewId(1),
+            SketchCurve::Line { a: DVec2::ZERO, b: DVec2::new(2.0, 0.0) },
+            LineStyleRef::default(),
+        );
         assert!(near(&line, DVec2::new(1.0, 0.05), 0.1));
         assert!(!near(&line, DVec2::new(1.0, 1.0), 0.1));
     }

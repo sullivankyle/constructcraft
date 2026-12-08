@@ -1496,7 +1496,7 @@ mod tests {
         };
         let gone = LineStyleRef::Project(LineStyleId(9999));
         let curve = crate::sketch::SketchCurve::Line { a: DVec2::ZERO, b: DVec2::X };
-        let line = add(&mut p, line_t, ElementKind::DetailLine(crate::DetailLine { view, curve, style: gone }));
+        let line = add(&mut p, line_t, ElementKind::DetailLine(crate::DetailLine::new(view, curve, gone)));
         let square = vec![DVec2::ZERO, DVec2::X, DVec2::ONE, DVec2::Y];
         let region = |boundary| Region { view, outline: square.clone(), openings: vec![], sketch: None, boundary };
         let good = add(&mut p, region_t, ElementKind::FilledRegion(region(Some(gone))));
