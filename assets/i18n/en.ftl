@@ -3907,12 +3907,16 @@ tpl-tag-pipe = Pipe tag
 tpl-tag-conduit = Conduit tag
 tpl-tag-cable-tray = Cable tray tag
 category-view-mark = View Marks
+category-viewport-title = Viewport titles
 category-section-mark = Section Marks
 category-elevation-mark = Elevation Marks
 category-callout-mark = Callout Marks
 tx-create-view-mark-type = Create View Mark Type
+tx-create-viewport-title-type = Create Viewport Title Type
+tx-set-viewport = Change Viewport
 tx-move-mark = Move Elevation Marker
 tpl-mark-section = Section mark
+tpl-viewport-title = Viewport title
 tpl-mark-elevation = Elevation mark
 
 ## Editable tags: interface

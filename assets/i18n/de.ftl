@@ -3907,12 +3907,16 @@ tpl-tag-pipe = Rohrbeschriftung
 tpl-tag-conduit = Leerrohrbeschriftung
 tpl-tag-cable-tray = Kabeltrassenbeschriftung
 category-view-mark = Ansichtsmarken
+category-viewport-title = Ansichtstitel
 category-section-mark = Schnittmarken
 category-elevation-mark = Ansichtsmarkierungen
 category-callout-mark = Detailmarken
 tx-create-view-mark-type = Ansichtsmarkentyp erstellen
+tx-create-viewport-title-type = Ansichtstiteltyp erstellen
+tx-set-viewport = Ansichtsfenster ändern
 tx-move-mark = Ansichtsmarke verschieben
 tpl-mark-section = Schnittmarke
+tpl-viewport-title = Ansichtstitel
 tpl-mark-elevation = Ansichtsmarke
 
 ## Editable tags: interface

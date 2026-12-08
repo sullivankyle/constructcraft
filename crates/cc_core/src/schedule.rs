@@ -340,6 +340,7 @@ impl ScheduleField {
             | Category::BarTag
             | Category::Tag
             | Category::ViewMark
+            | Category::ViewportTitle
             | Category::SectionMark
             | Category::ElevationMark
             | Category::CalloutMark
@@ -417,6 +418,7 @@ impl ScheduleField {
             | Category::BarTag
             | Category::Tag
             | Category::ViewMark
+            | Category::ViewportTitle
             | Category::SectionMark
             | Category::ElevationMark
             | Category::CalloutMark

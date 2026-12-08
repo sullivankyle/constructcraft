@@ -3908,12 +3908,16 @@ tpl-tag-pipe = Позначка трубопроводу
 tpl-tag-conduit = Позначка кабелепроводу
 tpl-tag-cable-tray = Позначка кабельного лотка
 category-view-mark = Позначки видів
+category-viewport-title = Заголовки видових екранів
 category-section-mark = Позначки розрізів
 category-elevation-mark = Позначки фасадів
 category-callout-mark = Позначки виносок
 tx-create-view-mark-type = Створити тип позначки виду
+tx-create-viewport-title-type = Створити тип заголовка видового екрана
+tx-set-viewport = Змінити видовий екран
 tx-move-mark = Перемістити позначку фасаду
 tpl-mark-section = Позначка розрізу
+tpl-viewport-title = Заголовок видового екрана
 tpl-mark-elevation = Позначка фасаду
 
 ## Editable tags: interface

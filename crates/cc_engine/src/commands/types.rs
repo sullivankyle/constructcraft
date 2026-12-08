@@ -173,6 +173,9 @@ impl Command for TypeSet {
         if let Some(d) = &data {
             super::pipes::check_size(p, d)?;
             check_layer_extents(d)?;
+            if let TypeData::ViewportTitle { style } = d {
+                super::viewport_titles::check_style(style)?;
+            }
         }
         // A new roof covering brings the framing it usually lies on, if none was chosen.
         if let (

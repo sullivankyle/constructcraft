@@ -3907,12 +3907,16 @@ tpl-tag-pipe = 配管タグ
 tpl-tag-conduit = 電線管タグ
 tpl-tag-cable-tray = ケーブルラックタグ
 category-view-mark = ビューマーク
+category-viewport-title = ビューポートタイトル
 category-section-mark = 断面マーク
 category-elevation-mark = 立面マーク
 category-callout-mark = 詳細参照マーク
 tx-create-view-mark-type = ビューマークタイプを作成
+tx-create-viewport-title-type = ビューポートタイトルタイプを作成
+tx-set-viewport = ビューポートを変更
 tx-move-mark = 立面マークを移動
 tpl-mark-section = 断面マーク
+tpl-viewport-title = ビューポートタイトル
 tpl-mark-elevation = 立面マーク
 
 ## Editable tags: interface

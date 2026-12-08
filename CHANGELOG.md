@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Viewport titles. `viewport_title_type_create` makes a type that says how sheets title their views: a bubble with the drawing's number left of the name, the sizes of the bubble, number, name and scale, and whether the scale and the underline are drawn. `sheet_viewport_set` gives a placed view its own drawing number (also written as `{Number}` in its section and callout marks), its own title type, or no title at all (`hide_title`, for a notes view). With no type, titles look as before. Files are now format 42.
 - Python scripts and plugins. `ccad python <file>` runs a Python script over the session, as `ccad lua` does, with the `ccad` module (`ccad.run` with a dict or keyword arguments, `ccad.try_run`, `ccad.commands`, `ccad.describe`, `ccad.json`, `ccad.args`), and a plugin whose `main` is a `.py` file registers commands and event handlers with `ccad.command` and `ccad.on` (also decorators), with settings, translations, buttons and `ccad.data` as Lua plugins have. The interpreter (RustPython) is built in and has no access to files, the network or other programs; Python code may import `math`, `cmath`, `itertools` and the plugin's own modules, and each run has a time limit. `ccad.file`, external programs, the network and catalogs stay Lua's only for now.
 
 ## [0.16.0] - 2026-12-02

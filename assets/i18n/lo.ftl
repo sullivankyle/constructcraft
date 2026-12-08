@@ -3909,12 +3909,16 @@ tpl-tag-pipe = ປ້າຍທໍ່
 tpl-tag-conduit = ປ້າຍທໍ່ສາຍໄຟ
 tpl-tag-cable-tray = ປ້າຍຮາງສາຍໄຟ
 category-view-mark = ເຄື່ອງໝາຍມຸມມອງ
+category-viewport-title = ຫົວຂໍ້ຊ່ອງມຸມມອງ
 category-section-mark = ເຄື່ອງໝາຍຮູບຕັດ
 category-elevation-mark = ເຄື່ອງໝາຍຮູບດ້ານ
 category-callout-mark = ເຄື່ອງໝາຍລາຍລະອຽດ
 tx-create-view-mark-type = ສ້າງປະເພດເຄື່ອງໝາຍມຸມມອງ
+tx-create-viewport-title-type = ສ້າງປະເພດຫົວຂໍ້ຊ່ອງມຸມມອງ
+tx-set-viewport = ປ່ຽນຊ່ອງມຸມມອງ
 tx-move-mark = ຍ້າຍເຄື່ອງໝາຍດ້ານ
 tpl-mark-section = ເຄື່ອງໝາຍຕັດ
+tpl-viewport-title = ຫົວຂໍ້ຊ່ອງມຸມມອງ
 tpl-mark-elevation = ເຄື່ອງໝາຍດ້ານ
 
 ## Editable tags: interface

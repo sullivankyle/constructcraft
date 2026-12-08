@@ -3907,12 +3907,16 @@ tpl-tag-pipe = Etiqueta de tubería
 tpl-tag-conduit = Etiqueta de conducto eléctrico
 tpl-tag-cable-tray = Etiqueta de bandeja portacables
 category-view-mark = Marcas de vista
+category-viewport-title = Títulos de ventana
 category-section-mark = Marcas de sección
 category-elevation-mark = Marcas de alzado
 category-callout-mark = Llamadas de detalle
 tx-create-view-mark-type = Crear tipo de marca de vista
+tx-create-viewport-title-type = Crear tipo de título de ventana
+tx-set-viewport = Cambiar ventana
 tx-move-mark = Mover marca de alzado
 tpl-mark-section = Marca de sección
+tpl-viewport-title = Título de ventana
 tpl-mark-elevation = Marca de alzado
 
 ## Editable tags: interface
